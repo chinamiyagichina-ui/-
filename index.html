@@ -1,0 +1,2769 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>PDF 書庫・レイヤーノート</title>
+  <script src="https://cdn.tailwindcss.com/3.4.17"></script>
+  <script src="https://unpkg.com/lucide@0.460.0/dist/umd/lucide.min.js"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/pdf-lib@1.17.1/dist/pdf-lib.min.js"></script>
+  <script src="https://accounts.google.com/gsi/client" async defer></script>
+  <style>
+    @import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Noto+Sans+JP:wght@400;500;600;700&display=swap');
+    :root {
+      --theme-accent: #d4a373;
+      --theme-accent-text: #3e2723;
+      --theme-accent-soft: #f5ebe0;
+      --theme-bg: #fbf6ee;
+      --theme-stage: #efe6d8;
+    }
+    body.teddy-country {
+      background-image:
+        linear-gradient(90deg, rgba(212, 163, 115, 0.06) 50%, transparent 50%),
+        linear-gradient(rgba(212, 163, 115, 0.06) 50%, transparent 50%);
+      background-size: 28px 28px;
+    }
+    body.theme-ribbon {
+      background-image:
+        linear-gradient(90deg, rgba(244, 172, 183, 0.09) 50%, transparent 50%),
+        linear-gradient(rgba(244, 172, 183, 0.09) 50%, transparent 50%);
+      background-size: 26px 26px;
+    }
+    body.theme-star {
+      background-image:
+        radial-gradient(rgba(234, 179, 8, 0.20) 2px, transparent 2px),
+        radial-gradient(rgba(147, 197, 253, 0.22) 1.5px, transparent 1.5px);
+      background-size: 32px 32px;
+      background-position: 0 0, 16px 16px;
+    }
+    body {
+      font-family: 'Inter', 'Noto Sans JP', -apple-system, BlinkMacSystemFont, sans-serif;
+      overscroll-behavior: none;
+      background-color: var(--theme-bg);
+    }
+    .theme-bg-accent { background-color: var(--theme-accent) !important; color: var(--theme-accent-text) !important; }
+    .theme-text-accent { color: var(--theme-accent) !important; }
+    .theme-bg-soft { background-color: var(--theme-accent-soft) !important; color: var(--theme-accent) !important; }
+    .canvas-stage {
+      background-color: var(--theme-stage);
+      background-image: radial-gradient(#d5cec0 1px, transparent 1px);
+      background-size: 22px 22px;
+    }
+    .drawing-active {
+      touch-action: none;
+      cursor: crosshair;
+    }
+    .drawing-active.auto-pen-touch-scroll {
+      touch-action: pan-x pan-y pinch-zoom;
+    }
+    .eraser-active {
+      touch-action: none;
+      cursor: cell;
+    }
+    .eraser-active.auto-pen-touch-scroll {
+      touch-action: pan-x pan-y pinch-zoom;
+    }
+    .note-active {
+      cursor: copy;
+    }
+    .no-scrollbar::-webkit-scrollbar { display: none; }
+    .no-scrollbar { -ms-overflow-style: none; scrollbar-width: none; }
+  </style>
+</head>
+<body class="text-slate-800 h-screen flex flex-col overflow-hidden select-none">
+
+  <!-- ==================== HOME / LIBRARY VIEW ==================== -->
+  <div id="home-view" class="flex-1 flex flex-col overflow-hidden">
+    <!-- Home Header -->
+    <header class="bg-white/95 backdrop-blur border-b border-[#e5dfd3] px-4 sm:px-6 py-3 flex items-center justify-between gap-3 shrink-0">
+      <div class="flex items-center gap-3">
+        <div id="home-logo-badge" class="w-9 h-9 rounded-xl theme-bg-accent flex items-center justify-center shadow-sm text-lg">
+          <span id="home-logo-teddy">🧸</span>
+          <i id="home-logo-icon" data-lucide="book-marked" class="w-5 h-5 hidden"></i>
+        </div>
+        <div>
+          <h1 class="text-base font-bold text-slate-900 tracking-tight">PDF 書庫・レイヤーノート</h1>
+          <p class="text-[11px] text-slate-500">元PDFを改変せず、書き込みレイヤーだけを分離保存</p>
+        </div>
+      </div>
+
+      <div class="flex items-center gap-2 sm:gap-3 flex-wrap justify-end">
+        <button id="btn-drive-sync-modal" class="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg bg-white hover:bg-slate-50 text-slate-700 border border-[#dfd1bf] text-xs font-semibold shadow-xs transition" title="Google Drive 自動同期の設定">
+          <i data-lucide="cloud" class="w-3.5 h-3.5 text-sky-600"></i>
+          <span id="drive-status-text">Google連携</span>
+        </button>
+        <!-- Theme Color Picker (Retro Country Teddy + Pastels) -->
+        <div class="flex items-center gap-1.5 bg-white border border-[#dfd1bf] rounded-lg px-2 py-1 shadow-xs" title="テーマを選択">
+          <span class="text-[11px] text-slate-500 hidden sm:inline">テーマ</span>
+          <button data-theme-id="teddy" data-theme-emoji="🧸" data-theme-accent="#d4a373" data-theme-text="#3e2723" data-theme-soft="#f5ebe0" data-theme-bg="#fbf6ee" data-theme-stage="#efe6d8" class="theme-swatch w-5 h-5 rounded-full bg-[#f5ebe0] border border-[#c89f76] flex items-center justify-center text-[11px] ring-2 ring-offset-1 ring-slate-500" title="🧸 レトロ・カントリー">🧸</button>
+          <button data-theme-id="ribbon" data-theme-emoji="🎀" data-theme-accent="#f4acb7" data-theme-text="#4a1525" data-theme-soft="#ffe5ec" data-theme-bg="#fff7f9" data-theme-stage="#f8e8ed" class="theme-swatch w-5 h-5 rounded-full bg-[#ffe5ec] border border-[#f4acb7] flex items-center justify-center text-[11px]" title="🎀 リボン・カントリー">🎀</button>
+          <button data-theme-id="star" data-theme-emoji="⭐" data-theme-accent="#f6d55c" data-theme-text="#422b00" data-theme-soft="#fef9db" data-theme-bg="#fcfbf2" data-theme-stage="#f2efd9" class="theme-swatch w-5 h-5 rounded-full bg-[#fef9db] border border-[#eab308] flex items-center justify-center text-[11px]" title="⭐ レトロスター">⭐</button>
+          <button data-theme-id="lavender" data-theme-accent="#a5b4fc" data-theme-text="#1e1b4b" data-theme-soft="#eef2ff" data-theme-bg="#f8f7fc" data-theme-stage="#eeecf7" class="theme-swatch w-4 h-4 rounded-full bg-indigo-300" title="パステルラベンダー"></button>
+          <button data-theme-id="mint" data-theme-accent="#86efac" data-theme-text="#064e3b" data-theme-soft="#ecfdf5" data-theme-bg="#f5fbf8" data-theme-stage="#e6f3ec" class="theme-swatch w-4 h-4 rounded-full bg-green-300" title="パステルミント"></button>
+          <button data-theme-id="sky" data-theme-accent="#7dd3fc" data-theme-text="#0c4a6e" data-theme-soft="#f0f9ff" data-theme-bg="#f5faff" data-theme-stage="#e5f0f8" class="theme-swatch w-4 h-4 rounded-full bg-sky-300" title="パステルスカイ"></button>
+          <input id="custom-theme-color" type="color" value="#a5b4fc" class="w-5 h-5 rounded cursor-pointer border-0 bg-transparent p-0" title="好きな色を選ぶ" />
+        </div>
+
+        <button id="btn-back-to-active" class="hidden inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-indigo-50 hover:bg-indigo-100 text-indigo-800 border border-indigo-200 text-xs font-semibold transition">
+          <i data-lucide="arrow-right" class="w-3.5 h-3.5"></i>
+          <span>開いている資料へ戻る</span>
+        </button>
+
+      </div>
+    </header>
+
+    <!-- Home Main Content -->
+    <main class="flex-1 overflow-y-auto px-4 sm:px-6 py-5">
+      <div class="max-w-6xl mx-auto space-y-6">
+
+        <!-- Quick Drop / Open Banner -->
+        <label class="cursor-pointer group bg-white/90 hover:bg-white border-2 border-dashed border-[#d4cbb8] hover:border-indigo-400 rounded-2xl p-5 flex items-center gap-4 transition shadow-sm">
+          <div class="w-12 h-12 rounded-xl theme-bg-soft flex items-center justify-center shrink-0 transition">
+            <i data-lucide="upload-cloud" class="w-6 h-6"></i>
+          </div>
+          <div class="min-w-0">
+            <div class="text-sm font-bold text-slate-900">PDFファイルを読み込む</div>
+            <p class="text-xs text-slate-500 mt-0.5">クリックしてファイルを選択、または画面にPDFをドラッグ＆ドロップ。一度開いた資料は下の書庫に自動登録されます。</p>
+          </div>
+          <input id="banner-pdf-upload" type="file" accept="application/pdf" class="hidden" />
+        </label>
+
+        <!-- Library Filter & Search Bar -->
+        <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+          <div class="flex items-center gap-2">
+            <h2 class="text-sm font-bold text-slate-800 flex items-center gap-1.5">
+              <i data-lucide="library" class="w-4 h-4 text-indigo-700"></i>
+              <span>これまでの資料・書き込み一覧</span>
+            </h2>
+            <span id="library-count" class="text-[11px] font-semibold bg-[#e5dfd3] text-slate-700 px-2 py-0.5 rounded-full">0件</span>
+          </div>
+
+          <div class="flex items-center gap-2">
+            <div class="relative flex-1 sm:w-56">
+              <i data-lucide="search" class="w-3.5 h-3.5 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2"></i>
+              <input id="library-search" type="text" placeholder="資料名で検索..." class="w-full pl-8 pr-3 py-1.5 bg-white border border-[#ddd6c8] rounded-lg text-xs focus:outline-none focus:ring-2 focus:ring-indigo-500" />
+            </div>
+            <select id="library-sort" class="bg-white border border-[#ddd6c8] rounded-lg px-2.5 py-1.5 text-xs text-slate-700 focus:outline-none">
+              <option value="recent">更新が新しい順</option>
+              <option value="annotations">書き込みが多い順</option>
+              <option value="name">名前順</option>
+            </select>
+          </div>
+        </div>
+
+        <!-- Library Grid -->
+        <div id="library-grid" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4 pb-8"></div>
+      </div>
+    </main>
+  </div>
+
+  <!-- ==================== EDITOR / VIEWER VIEW ==================== -->
+  <div id="editor-view" class="hidden flex-1 flex flex-col overflow-hidden">
+    <!-- Top Header -->
+    <header id="top-header" class="bg-white/95 backdrop-blur border-b border-[#e5dfd3] px-3 py-2 flex items-center justify-between gap-2 shrink-0 z-30">
+      <div class="flex items-center gap-2 min-w-0">
+        <button id="btn-go-home" class="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg bg-[#f4f1ea] hover:bg-[#e8e2d5] text-slate-800 border border-[#ddd6c8] text-xs font-semibold transition shrink-0" title="書庫（ホーム）に戻る">
+          <i data-lucide="home" class="w-3.5 h-3.5 text-indigo-800"></i>
+          <span class="hidden sm:inline">書庫</span>
+        </button>
+
+        <div class="min-w-0">
+          <h1 id="doc-title" class="text-xs sm:text-sm font-bold text-slate-900 truncate max-w-[140px] sm:max-w-[280px]">読み込み中...</h1>
+          <div class="flex items-center gap-2 text-[10px] text-slate-500">
+            <span id="doc-fingerprint" class="hidden sm:inline-block font-mono bg-[#f4f1ea] px-1.5 py-0.2 rounded text-slate-600">ID: ---</span>
+            <span id="header-save-pill" class="inline-flex items-center gap-1 text-emerald-700 font-medium">
+              <span class="w-1.5 h-1.5 rounded-full bg-emerald-500"></span>保存済み
+            </span>
+          </div>
+        </div>
+      </div>
+
+      <div class="flex items-center gap-1.5 shrink-0">
+        <label class="cursor-pointer inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-white text-xs font-medium transition">
+          <i data-lucide="file-up" class="w-3.5 h-3.5"></i>
+          <span class="hidden sm:inline">PDFを開く</span>
+          <input id="pdf-upload" type="file" accept="application/pdf" class="hidden" />
+        </label>
+
+        <button id="btn-export-json" title="書き込みレイヤーをJSONで保存（端末連携用）" class="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-indigo-50 hover:bg-indigo-100 text-indigo-800 border border-indigo-200 text-xs font-medium transition">
+          <i data-lucide="share-2" class="w-3.5 h-3.5"></i>
+          <span class="hidden md:inline">レイヤー保存</span>
+        </button>
+
+        <label title="別端末で保存したレイヤーJSONを読み込む" class="cursor-pointer inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-white hover:bg-slate-50 text-slate-700 border border-[#ddd6c8] text-xs font-medium transition">
+          <i data-lucide="download" class="w-3.5 h-3.5"></i>
+          <span class="hidden md:inline">レイヤー読込</span>
+          <input id="json-upload" type="file" accept="application/json,.json" class="hidden" />
+        </label>
+
+        <button id="btn-export-pdf" title="書き込みを焼き込んだPDFを書き出す" class="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-emerald-700 hover:bg-emerald-800 text-white text-xs font-medium transition">
+          <i data-lucide="file-check" class="w-3.5 h-3.5"></i>
+          <span class="hidden sm:inline">PDF書出</span>
+        </button>
+      </div>
+    </header>
+
+    <!-- Secondary Annotation Toolbar -->
+    <div id="tool-bar" class="bg-white border-b border-[#e5dfd3] px-3 py-1.5 flex items-center justify-between gap-2 overflow-x-auto no-scrollbar shrink-0 z-20">
+      <!-- Left: Drawing Tools -->
+      <div class="flex items-center gap-1 shrink-0">
+        <div class="flex items-center bg-[#f4f1ea] p-0.5 rounded-lg border border-[#e5dfd3]">
+          <button data-tool="view" class="tool-btn inline-flex items-center gap-1 px-2 py-1 rounded-md text-xs font-medium transition text-slate-600 hover:bg-white/70" title="閲覧・スクロール">
+            <i data-lucide="hand" class="w-3.5 h-3.5"></i>
+            <span class="hidden lg:inline">閲覧</span>
+          </button>
+          <button data-tool="pen" class="tool-btn inline-flex items-center gap-1 px-2 py-1 rounded-md text-xs font-medium transition theme-bg-accent shadow-sm" title="丸ペン">
+            <i data-lucide="pen-tool" class="w-3.5 h-3.5"></i>
+            <span class="hidden lg:inline">ペン</span>
+          </button>
+          <button data-tool="calligraphy" class="tool-btn inline-flex items-center gap-1 px-2 py-1 rounded-md text-xs font-medium transition text-slate-600 hover:bg-white/70" title="平筆・羽根ペン（縦横に抑揚）">
+            <i data-lucide="feather" class="w-3.5 h-3.5"></i>
+            <span class="hidden lg:inline">平筆</span>
+          </button>
+          <button data-tool="marker" class="tool-btn inline-flex items-center gap-1 px-2 py-1 rounded-md text-xs font-medium transition text-slate-600 hover:bg-white/70" title="細長い角型マーカー">
+            <i data-lucide="minus" class="w-3.5 h-3.5 -rotate-45"></i>
+            <span class="hidden lg:inline">平マーカー</span>
+          </button>
+          <button data-tool="highlighter" class="tool-btn inline-flex items-center gap-1 px-2 py-1 rounded-md text-xs font-medium transition text-slate-600 hover:bg-white/70" title="蛍光マーカー">
+            <i data-lucide="highlighter" class="w-3.5 h-3.5"></i>
+            <span class="hidden lg:inline">蛍光</span>
+          </button>
+          <button data-tool="line" class="tool-btn inline-flex items-center gap-1 px-2 py-1 rounded-md text-xs font-medium transition text-slate-600 hover:bg-white/70" title="直線（傍線・アンダーライン）">
+            <i data-lucide="slash" class="w-3.5 h-3.5"></i>
+            <span class="hidden lg:inline">直線</span>
+          </button>
+          <button data-tool="note" class="tool-btn inline-flex items-center gap-1 px-2 py-1 rounded-md text-xs font-medium transition text-slate-600 hover:bg-white/70" title="付箋メモを貼る">
+            <i data-lucide="sticky-note" class="w-3.5 h-3.5"></i>
+            <span class="hidden lg:inline">付箋</span>
+          </button>
+          <button data-tool="eraser" class="tool-btn inline-flex items-center gap-1 px-2 py-1 rounded-md text-xs font-medium transition text-slate-600 hover:bg-white/70" title="消しゴム">
+            <i data-lucide="eraser" class="w-3.5 h-3.5"></i>
+            <span class="hidden lg:inline">消去</span>
+          </button>
+        </div>
+
+        <!-- Color Swatches -->
+        <div class="flex items-center gap-1 px-1.5" id="color-picker">
+          <button data-color="#dc2626" class="color-btn w-4 h-4 sm:w-5 sm:h-5 rounded-full bg-red-600 ring-2 ring-offset-1 ring-slate-900 transition" title="赤（朱入れ）"></button>
+          <button data-color="#2563eb" class="color-btn w-4 h-4 sm:w-5 sm:h-5 rounded-full bg-blue-600 ring-offset-1 transition" title="青"></button>
+          <button data-color="#1e293b" class="color-btn w-4 h-4 sm:w-5 sm:h-5 rounded-full bg-slate-800 ring-offset-1 transition" title="墨・黒"></button>
+          <button data-color="#d97706" class="color-btn w-4 h-4 sm:w-5 sm:h-5 rounded-full bg-amber-500 ring-offset-1 transition" title="黄・オレンジ"></button>
+          <button data-color="#16a34a" class="color-btn w-4 h-4 sm:w-5 sm:h-5 rounded-full bg-green-600 ring-offset-1 transition" title="緑"></button>
+        </div>
+
+        <!-- Size & Opacity Sliders -->
+        <div class="flex items-center gap-2 bg-[#f4f1ea] border border-[#e5dfd3] rounded-lg px-2 py-1">
+          <label class="flex items-center gap-1 text-[11px] text-slate-600" title="ペンの太さ">
+            <span>太さ</span>
+            <input id="stroke-width" type="range" min="1" max="24" value="4" class="w-12 sm:w-16 accent-indigo-900 cursor-pointer" />
+            <span id="stroke-width-label" class="font-mono w-4 text-right text-slate-800">4</span>
+          </label>
+          <div class="h-3.5 w-px bg-[#d5cec0]"></div>
+          <label class="flex items-center gap-1 text-[11px] text-slate-600" title="ペンの濃さ（不透明度）">
+            <span>濃さ</span>
+            <input id="stroke-opacity" type="range" min="10" max="100" step="5" value="100" class="w-12 sm:w-16 accent-indigo-900 cursor-pointer" />
+            <span id="stroke-opacity-label" class="font-mono w-7 text-right text-slate-800">100%</span>
+          </label>
+        </div>
+
+        <button id="btn-undo" class="p-1.5 rounded-lg text-slate-600 hover:bg-[#f4f1ea] disabled:opacity-30 transition" title="1つ戻す (Cmd+Z / 2本指タップ)">
+          <i data-lucide="undo-2" class="w-4 h-4"></i>
+        </button>
+
+        <button id="btn-auto-pen" class="inline-flex items-center gap-1 px-2 py-1 rounded-lg text-xs font-medium bg-[#f4f1ea] text-slate-600 border border-[#e5dfd3] transition" title="ONにするとペン専用で書き込み、指はスクロール/スワイプ専用になります">
+          <i data-lucide="sparkles" class="w-3.5 h-3.5"></i>
+          <span class="hidden xl:inline">指/ペン自動判別</span>
+        </button>
+      </div>
+
+      <!-- Right: Spread, Layer & Zoom Controls -->
+      <div class="flex items-center gap-1.5 shrink-0">
+        <button id="btn-spread-mode" class="inline-flex items-center gap-1 px-2 py-1 rounded-lg text-xs font-medium bg-[#f4f1ea] hover:bg-[#e8e2d5] text-slate-700 border border-[#e5dfd3] transition" title="1ページ / 2ページ見開き / 横画面自動 切替">
+          <i data-lucide="book-open" class="w-3.5 h-3.5 text-indigo-800"></i>
+          <span id="spread-mode-label">自動見開き</span>
+        </button>
+
+        <button id="btn-rtl-toggle" class="inline-flex items-center gap-1 px-2 py-1 rounded-lg text-xs font-medium bg-[#f4f1ea] hover:bg-[#e8e2d5] text-slate-700 border border-[#e5dfd3] transition" title="見開きの綴じ方向（左開き / 右開き和書）">
+          <span id="rtl-label">左開き</span>
+        </button>
+
+        <button id="btn-toggle-layer" class="inline-flex items-center gap-1 px-2 py-1 rounded-lg text-xs font-medium bg-[#f4f1ea] hover:bg-[#e8e2d5] text-slate-700 border border-[#e5dfd3] transition" title="書き込みレイヤーの表示/非表示を切り替え">
+          <i id="icon-layer-eye" data-lucide="eye" class="w-3.5 h-3.5 text-indigo-800"></i>
+          <span class="hidden xl:inline">レイヤー</span>
+        </button>
+
+        <div class="flex items-center bg-[#f4f1ea] border border-[#e5dfd3] rounded-lg p-0.5">
+          <button id="btn-zoom-out" class="p-1 rounded hover:bg-white text-slate-600 transition" title="縮小">
+            <i data-lucide="zoom-out" class="w-3.5 h-3.5"></i>
+          </button>
+          <span id="zoom-label" class="text-[11px] font-mono font-medium px-1.5 min-w-[40px] text-center">100%</span>
+          <button id="btn-zoom-in" class="p-1 rounded hover:bg-white text-slate-600 transition" title="拡大">
+            <i data-lucide="zoom-in" class="w-3.5 h-3.5"></i>
+          </button>
+        </div>
+
+        <button id="btn-fullscreen" class="inline-flex items-center gap-1 px-2 py-1 rounded-lg text-xs font-medium bg-[#f4f1ea] hover:bg-[#e8e2d5] text-slate-700 border border-[#e5dfd3] transition" title="画面いっぱいに表示">
+          <i id="icon-fullscreen" data-lucide="maximize-2" class="w-3.5 h-3.5"></i>
+          <span class="hidden xl:inline">全画面</span>
+        </button>
+
+        <button id="btn-toggle-sidebar" class="inline-flex items-center gap-1 px-2 py-1 rounded-lg text-xs font-medium bg-[#f4f1ea] hover:bg-[#e8e2d5] text-slate-700 border border-[#e5dfd3] transition" title="メモ一覧・端末連携情報">
+          <i data-lucide="panel-right" class="w-3.5 h-3.5"></i>
+          <span id="total-notes-badge" class="bg-indigo-900 text-white text-[10px] px-1.5 rounded-full">0</span>
+        </button>
+      </div>
+    </div>
+
+    <!-- Main Workspace -->
+    <div class="flex-1 flex overflow-hidden relative">
+      <main id="viewport" class="flex-1 overflow-auto canvas-stage flex flex-col justify-start p-1 sm:p-2 relative">
+        <button id="btn-exit-fullscreen" class="hidden fixed top-3 right-3 z-40 bg-slate-900/80 hover:bg-slate-900 text-white px-3 py-1.5 rounded-full text-xs font-medium shadow-lg items-center gap-1.5 backdrop-blur">
+          <i data-lucide="minimize-2" class="w-3.5 h-3.5"></i>
+          <span>全画面解除</span>
+        </button>
+
+        <!-- Spread Container -->
+        <div id="page-wrapper" class="mx-auto flex items-start justify-center gap-1.5 sm:gap-2.5 shrink-0 origin-top-left">
+          <div id="slot-0" class="page-slot relative bg-white shadow-xl border border-[#d5cec0] rounded-sm overflow-hidden shrink-0">
+            <canvas id="pdf-canvas-0" class="block"></canvas>
+            <canvas id="draw-canvas-0" data-slot="0" class="draw-canvas absolute inset-0 w-full h-full"></canvas>
+            <div id="notes-layer-0" class="absolute inset-0 pointer-events-none"></div>
+          </div>
+          <div id="slot-1" class="page-slot hidden relative bg-white shadow-xl border border-[#d5cec0] rounded-sm overflow-hidden shrink-0">
+            <canvas id="pdf-canvas-1" class="block"></canvas>
+            <canvas id="draw-canvas-1" data-slot="1" class="draw-canvas absolute inset-0 w-full h-full"></canvas>
+            <div id="notes-layer-1" class="absolute inset-0 pointer-events-none"></div>
+          </div>
+        </div>
+
+        <!-- Bottom Floating Page Bar -->
+        <div class="sticky bottom-3 mt-4 self-center bg-slate-900/90 backdrop-blur text-white px-3 py-1.5 rounded-full shadow-lg flex items-center gap-3 z-20 text-xs">
+          <button id="btn-prev-page" class="p-1 rounded-full hover:bg-white/20 disabled:opacity-30 transition" title="前のページ">
+            <i data-lucide="chevron-left" class="w-4 h-4"></i>
+          </button>
+          <div class="flex items-center gap-1 font-mono">
+            <input id="page-input" type="number" min="1" value="1" class="w-10 bg-white/10 text-center rounded px-1 py-0.5 text-xs focus:outline-none focus:bg-white/20" />
+            <span id="page-range-extra" class="text-slate-300 hidden"></span>
+            <span class="text-slate-400">/</span>
+            <span id="page-count">1</span>
+          </div>
+          <button id="btn-next-page" class="p-1 rounded-full hover:bg-white/20 disabled:opacity-30 transition" title="次のページ">
+            <i data-lucide="chevron-right" class="w-4 h-4"></i>
+          </button>
+        </div>
+      </main>
+
+      <!-- Right Sidebar: Annotations & Sync Info -->
+      <aside id="sidebar" class="hidden w-72 sm:w-80 bg-white border-l border-[#e5dfd3] flex flex-col shrink-0 z-20 absolute right-0 top-0 bottom-0 sm:static shadow-xl sm:shadow-none">
+        <div class="p-3 border-b border-[#e5dfd3] flex items-center justify-between">
+          <h2 class="text-xs font-bold text-slate-800 flex items-center gap-1.5">
+            <i data-lucide="notebook-pen" class="w-4 h-4 text-indigo-800"></i>
+            レイヤー情報・メモ一覧
+          </h2>
+          <button id="btn-close-sidebar" class="p-1 rounded hover:bg-slate-100 text-slate-500">
+            <i data-lucide="x" class="w-4 h-4"></i>
+          </button>
+        </div>
+
+        <div class="p-3 bg-[#faf8f4] border-b border-[#e5dfd3] text-xs space-y-2">
+          <div class="flex items-center justify-between">
+            <span class="text-slate-500">保存状態</span>
+            <span id="save-status" class="inline-flex items-center gap-1 text-emerald-700 font-medium">
+              <span class="w-1.5 h-1.5 rounded-full bg-emerald-500"></span>
+              自動保存済み
+            </span>
+          </div>
+          <div class="bg-white p-2 rounded border border-[#e5dfd3] space-y-1">
+            <div class="text-[11px] text-slate-500">PDF識別ハッシュ（端末連携キー）</div>
+            <div id="sidebar-fingerprint" class="font-mono text-[11px] text-slate-800 break-all">---</div>
+          </div>
+          <p class="text-[11px] text-slate-500 leading-relaxed">
+            元PDFは改変せず、書き込みだけをJSONで分離保存しています。別端末では同じPDFを開き「レイヤー読込」で復元できます。
+          </p>
+        </div>
+
+        <div id="annotation-list" class="flex-1 overflow-y-auto p-3 space-y-2 text-xs">
+          <p class="text-slate-400 text-center py-6">書き込みや付箋がありません</p>
+        </div>
+
+        <div class="p-3 border-t border-[#e5dfd3]">
+          <button id="btn-clear-page" class="w-full py-1.5 px-3 rounded-lg border border-red-200 text-red-600 hover:bg-red-50 text-xs font-medium transition flex items-center justify-center gap-1.5">
+            <i data-lucide="trash-2" class="w-3.5 h-3.5"></i>
+            表示中ページの書き込みを消去
+          </button>
+        </div>
+      </aside>
+    </div>
+  </div>
+
+  <!-- Global Dropzone Overlay -->
+  <div id="drop-overlay" class="hidden fixed inset-0 bg-indigo-900/25 backdrop-blur-[2px] z-50 border-4 border-dashed border-indigo-600 flex items-center justify-center pointer-events-none">
+    <div class="bg-white px-6 py-4 rounded-2xl shadow-2xl text-center">
+      <p class="text-base font-bold text-indigo-900">PDFファイルをドロップして開く</p>
+      <p class="text-xs text-slate-500 mt-1">元のPDFは変更されず、上に書き込みレイヤーを重ねます</p>
+    </div>
+  </div>
+
+  <!-- Sticky Note Modal -->
+  <div id="note-modal" class="hidden fixed inset-0 bg-slate-900/40 backdrop-blur-[1px] z-50 flex items-center justify-center p-4">
+    <div class="bg-white rounded-2xl shadow-2xl w-full max-w-sm p-4 space-y-3 border border-[#e5dfd3]">
+      <div class="flex items-center justify-between">
+        <h3 class="text-sm font-bold text-slate-900 flex items-center gap-1.5">
+          <i data-lucide="sticky-note" class="w-4 h-4 text-amber-500"></i>
+          付箋メモを編集
+        </h3>
+        <button id="btn-cancel-note" class="text-slate-400 hover:text-slate-600">
+          <i data-lucide="x" class="w-4 h-4"></i>
+        </button>
+      </div>
+      <textarea id="note-textarea" rows="4" placeholder="資料へのメモや翻刻テキストを入力..." class="w-full border border-slate-300 rounded-xl p-2.5 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500"></textarea>
+      <div class="flex items-center justify-end gap-2">
+        <button id="btn-delete-note" class="hidden mr-auto px-3 py-1.5 rounded-lg text-xs font-medium text-red-600 hover:bg-red-50">削除</button>
+        <button id="btn-cancel-note-2" class="px-3 py-1.5 rounded-lg text-xs font-medium text-slate-600 hover:bg-slate-100">キャンセル</button>
+        <button id="btn-save-note" class="px-4 py-1.5 rounded-lg text-xs font-medium bg-indigo-900 hover:bg-indigo-800 text-white">保存する</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Hidden file input for re-linking missing cached PDF -->
+  <input id="relink-pdf-upload" type="file" accept="application/pdf" class="hidden" />
+
+  <!-- Google Drive Sync Modal -->
+  <div id="drive-modal" class="hidden fixed inset-0 bg-slate-900/40 backdrop-blur-[1px] z-50 flex items-center justify-center p-4">
+    <div class="bg-white rounded-2xl shadow-2xl w-full max-w-md p-5 space-y-4 border border-[#e5dfd3]">
+      <div class="flex items-center justify-between">
+        <h3 class="text-sm font-bold text-slate-900 flex items-center gap-2">
+          <i data-lucide="cloud" class="w-4 h-4 text-sky-600"></i>
+          Google Drive 自動同期設定
+        </h3>
+        <button id="btn-close-drive-modal" class="text-slate-400 hover:text-slate-600">
+          <i data-lucide="x" class="w-4 h-4"></i>
+        </button>
+      </div>
+
+      <div class="bg-[#faf8f4] border border-[#e5dfd3] rounded-xl p-3 text-xs text-slate-600 space-y-1.5">
+        <div class="flex items-center justify-between font-semibold text-slate-800">
+          <span>接続ステータス</span>
+          <span id="drive-modal-status" class="text-slate-500">未接続</span>
+        </div>
+        <p class="text-[11px] leading-relaxed">
+          Googleドライブ内の <code class="bg-white px-1 py-0.5 rounded border border-slate-200">PDF_Layer_Notes</code> フォルダにPDF本体と書き込みレイヤーを自動保存し、iPadとMacBook間で同期します。
+        </p>
+      </div>
+
+      <div class="space-y-1.5">
+        <label class="block text-xs font-semibold text-slate-700">Google OAuth クライアントID</label>
+        <input id="drive-client-id-input" type="text" placeholder="1234567890-xxxx.apps.googleusercontent.com" class="w-full border border-slate-300 rounded-lg px-3 py-2 text-xs font-mono focus:outline-none focus:ring-2 focus:ring-indigo-400" />
+        <p class="text-[11px] text-slate-500">※GitHub PagesやVercel等にこのHTMLを置いて開くとGoogleログインが有効になります。</p>
+      </div>
+
+      <div class="flex flex-wrap items-center gap-2 pt-1">
+        <button id="btn-drive-login" class="flex-1 py-2 px-3 rounded-lg theme-bg-accent hover:opacity-90 text-xs font-semibold transition flex items-center justify-center gap-1.5">
+          <i data-lucide="log-in" class="w-3.5 h-3.5"></i>
+          <span>Googleでログインして同期</span>
+        </button>
+        <button id="btn-drive-sync-now" class="hidden py-2 px-3 rounded-lg bg-sky-600 hover:bg-sky-700 text-white text-xs font-semibold transition">
+          今すぐ同期
+        </button>
+        <button id="btn-drive-logout" class="hidden py-2 px-3 rounded-lg border border-red-200 text-red-600 hover:bg-red-50 text-xs font-semibold transition">
+          切断
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Toast Notification -->
+  <div id="toast" class="fixed top-14 left-1/2 -translate-x-1/2 bg-slate-900 text-white text-xs font-medium px-4 py-2 rounded-full shadow-lg opacity-0 pointer-events-none transition-opacity duration-200 z-50"></div>
+
+  <script>
+    const getPdfJs = () => window.pdfjsLib || window['pdfjs-dist/build/pdf'] || null;
+    if (getPdfJs()) {
+      getPdfJs().GlobalWorkerOptions.workerSrc = 'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js';
+    }
+
+    // App State
+    const state = {
+      view: 'home', // 'home' | 'editor'
+      pdfDoc: null,
+      pdfBytes: null,
+      fileName: '',
+      fingerprint: '',
+      currentPage: 1,
+      numPages: 1,
+      scale: 1.0,
+      tool: 'pen',
+      color: '#dc2626',
+      strokeWidth: 4,
+      strokeOpacity: 1.0,
+      layerVisible: true,
+      isFullscreen: false,
+      autoPenMode: false,
+      lastPenTool: 'pen',
+      spreadMode: 'auto',
+      rtlSpread: false,
+      isPinching: false,
+      isDrawing: false,
+      activeSlotIndex: 0,
+      currentStroke: null,
+      undoStack: [],
+      annotations: {},
+      editingNoteTarget: null,
+      slotPages: [1, null],
+      renderTasks: [null, null],
+      pendingRelinkFp: null
+    };
+
+    const slots = [0, 1].map(idx => ({
+      idx,
+      container: document.getElementById(`slot-${idx}`),
+      pdfCanvas: document.getElementById(`pdf-canvas-${idx}`),
+      drawCanvas: document.getElementById(`draw-canvas-${idx}`),
+      notesLayer: document.getElementById(`notes-layer-${idx}`),
+      pdfCtx: document.getElementById(`pdf-canvas-${idx}`).getContext('2d'),
+      drawCtx: document.getElementById(`draw-canvas-${idx}`).getContext('2d')
+    }));
+
+    const homeView = document.getElementById('home-view');
+    const editorView = document.getElementById('editor-view');
+    const pageWrapper = document.getElementById('page-wrapper');
+    const viewport = document.getElementById('viewport');
+    const docTitleEl = document.getElementById('doc-title');
+    const docFpEl = document.getElementById('doc-fingerprint');
+    const sidebarFpEl = document.getElementById('sidebar-fingerprint');
+    const pageInput = document.getElementById('page-input');
+    const pageRangeExtra = document.getElementById('page-range-extra');
+    const pageCountEl = document.getElementById('page-count');
+    const zoomLabel = document.getElementById('zoom-label');
+    const saveStatusEl = document.getElementById('save-status');
+    const headerSavePill = document.getElementById('header-save-pill');
+    const totalNotesBadge = document.getElementById('total-notes-badge');
+    const annotationListEl = document.getElementById('annotation-list');
+    const sidebarEl = document.getElementById('sidebar');
+    const libraryGrid = document.getElementById('library-grid');
+    const libraryCount = document.getElementById('library-count');
+    const librarySearch = document.getElementById('library-search');
+    const librarySort = document.getElementById('library-sort');
+
+    let toastTimer = null;
+    function showToast(msg) {
+      const toast = document.getElementById('toast');
+      toast.textContent = msg;
+      toast.classList.remove('opacity-0');
+      clearTimeout(toastTimer);
+      toastTimer = setTimeout(() => toast.classList.add('opacity-0'), 2500);
+    }
+
+    function switchView(viewName) {
+      state.view = viewName;
+      homeView.classList.toggle('hidden', viewName !== 'home');
+      editorView.classList.toggle('hidden', viewName !== 'editor');
+      document.getElementById('btn-back-to-active').classList.toggle('hidden', !state.fingerprint);
+      if (viewName === 'home') {
+        renderLibrary();
+      } else {
+        setTimeout(() => {
+          if (state.pdfDoc || state.fingerprint === 'sample001') renderPage(state.currentPage);
+        }, 30);
+      }
+    }
+
+    // ==================== INDEXEDDB PDF BINARY CACHE ====================
+    const DB_NAME = 'NDLArchiveDB';
+    const STORE_NAME = 'pdfs';
+
+    function openDb() {
+      return new Promise((resolve, reject) => {
+        if (!window.indexedDB) return reject(new Error('No IndexedDB'));
+        const req = indexedDB.open(DB_NAME, 1);
+        req.onupgradeneeded = () => {
+          if (!req.result.objectStoreNames.contains(STORE_NAME)) {
+            req.result.createObjectStore(STORE_NAME);
+          }
+        };
+        req.onsuccess = () => resolve(req.result);
+        req.onerror = () => reject(req.error);
+      });
+    }
+
+    const sessionPdfCache = new Map();
+
+    async function normalizeBytes(data) {
+      if (!data) return null;
+      if (data instanceof Uint8Array) return data;
+      if (data instanceof ArrayBuffer) return new Uint8Array(data);
+      if (data instanceof Blob) return new Uint8Array(await data.arrayBuffer());
+      if (data.buffer instanceof ArrayBuffer) return new Uint8Array(data.buffer);
+      return null;
+    }
+
+    async function cachePdfInDb(fp, uint8Bytes) {
+      sessionPdfCache.set(fp, uint8Bytes);
+      try {
+        const db = await openDb();
+        const blob = new Blob([uint8Bytes], { type: 'application/pdf' });
+        return await new Promise((resolve) => {
+          const tx = db.transaction(STORE_NAME, 'readwrite');
+          tx.objectStore(STORE_NAME).put(blob, fp);
+          tx.oncomplete = () => resolve(true);
+          tx.onerror = () => resolve(false);
+        });
+      } catch (e) {
+        return true; // Still cached in sessionPdfCache
+      }
+    }
+
+    async function getPdfFromDb(fp) {
+      if (sessionPdfCache.has(fp)) return sessionPdfCache.get(fp);
+      try {
+        const db = await openDb();
+        const raw = await new Promise((resolve) => {
+          const tx = db.transaction(STORE_NAME, 'readonly');
+          const req = tx.objectStore(STORE_NAME).get(fp);
+          req.onsuccess = () => resolve(req.result || null);
+          req.onerror = () => resolve(null);
+        });
+        return await normalizeBytes(raw);
+      } catch (e) {
+        return null;
+      }
+    }
+
+    async function deletePdfFromDb(fp) {
+      try {
+        const db = await openDb();
+        const tx = db.transaction(STORE_NAME, 'readwrite');
+        tx.objectStore(STORE_NAME).delete(fp);
+      } catch (e) {}
+    }
+
+    // ==================== LIBRARY METADATA INDEX ====================
+    const LIBRARY_INDEX_KEY = 'ndl_pdf_library_index_v1';
+
+    function getLibraryIndex() {
+      try {
+        return JSON.parse(localStorage.getItem(LIBRARY_INDEX_KEY) || '{}');
+      } catch (e) {
+        return {};
+      }
+    }
+
+    function saveLibraryIndex(idx) {
+      try {
+        localStorage.setItem(LIBRARY_INDEX_KEY, JSON.stringify(idx));
+      } catch (e) {}
+    }
+
+    function countAnnotationTotals(pagesObj) {
+      let strokes = 0, notes = 0;
+      for (const data of Object.values(pagesObj || {})) {
+        strokes += (data.strokes || []).length;
+        notes += (data.notes || []).length;
+      }
+      return { strokes, notes };
+    }
+
+    function updateLibraryEntry({ fp, fileName, numPages, thumbnail, hasCachedPdf }) {
+      if (!fp) return;
+      const idx = getLibraryIndex();
+      const prev = idx[fp] || {};
+      const counts = countAnnotationTotals(state.annotations);
+      idx[fp] = {
+        fp,
+        fileName: fileName || prev.fileName || 'untitled.pdf',
+        numPages: numPages || prev.numPages || 1,
+        thumbnail: thumbnail || prev.thumbnail || null,
+        hasCachedPdf: typeof hasCachedPdf === 'boolean' ? hasCachedPdf : !!prev.hasCachedPdf,
+        strokeCount: counts.strokes,
+        noteCount: counts.notes,
+        updatedAt: new Date().toISOString()
+      };
+      saveLibraryIndex(idx);
+    }
+
+    function formatRelativeTime(iso) {
+      if (!iso) return '';
+      const d = new Date(iso);
+      const diffMin = Math.floor((Date.now() - d.getTime()) / 60000);
+      if (diffMin < 1) return 'たった今';
+      if (diffMin < 60) return `${diffMin}分前`;
+      const diffHr = Math.floor(diffMin / 60);
+      if (diffHr < 24) return `${diffHr}時間前`;
+      return `${d.getMonth() + 1}/${d.getDate()} ${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`;
+    }
+
+    async function renderLibrary() {
+      const idx = getLibraryIndex();
+      const query = (librarySearch.value || '').trim().toLowerCase();
+      const sortBy = librarySort.value;
+
+      let items = Object.values(idx).filter(item =>
+        !query || item.fileName.toLowerCase().includes(query)
+      );
+
+      items.sort((a, b) => {
+        if (sortBy === 'annotations') {
+          return (b.strokeCount + b.noteCount) - (a.strokeCount + a.noteCount);
+        }
+        if (sortBy === 'name') {
+          return a.fileName.localeCompare(b.fileName, 'ja');
+        }
+        return new Date(b.updatedAt).getTime() - new Date(a.updatedAt).getTime();
+      });
+
+      libraryCount.textContent = `${items.length}件`;
+      libraryGrid.innerHTML = '';
+
+      if (items.length === 0) {
+        libraryGrid.innerHTML = `
+          <div class="col-span-full bg-white/80 border border-[#e5dfd3] rounded-2xl p-10 text-center space-y-2">
+            <p class="text-sm font-semibold text-slate-700">まだ書庫に資料がありません</p>
+            <p class="text-xs text-slate-500">上の「PDFファイルを読み込む」またはドラッグ＆ドロップでPDFを開くと、ここに履歴が並びます。</p>
+          </div>`;
+        return;
+      }
+
+      for (const item of items) {
+        const cached = item.fp === 'sample001' ? true : !!(await getPdfFromDb(item.fp));
+        const card = document.createElement('div');
+        card.className = 'bg-white border border-[#e5dfd3] hover:border-indigo-400 rounded-2xl overflow-hidden shadow-sm hover:shadow-md transition flex flex-col';
+
+        const thumbHtml = item.thumbnail
+          ? `<img src="${item.thumbnail}" alt="" class="w-full h-full object-cover object-top" />`
+          : `<div class="w-full h-full flex flex-col items-center justify-center text-slate-400 gap-1"><span class="text-xs font-mono">PDF</span></div>`;
+
+        card.innerHTML = `
+          <div class="flex gap-3 p-3.5 flex-1 cursor-pointer card-open-area">
+            <div class="w-20 h-28 rounded-lg bg-[#f4f1ea] border border-[#e5dfd3] overflow-hidden shrink-0">
+              ${thumbHtml}
+            </div>
+            <div class="min-w-0 flex-1 flex flex-col justify-between">
+              <div>
+                <div class="flex items-start justify-between gap-1">
+                  <h3 class="text-sm font-bold text-slate-900 line-clamp-2 leading-snug">${escapeHtml(item.fileName)}</h3>
+                </div>
+                <div class="mt-1.5 flex flex-wrap items-center gap-1.5 text-[11px]">
+                  <span class="px-1.5 py-0.5 rounded bg-indigo-50 text-indigo-800 font-medium">線 ${item.strokeCount || 0}</span>
+                  <span class="px-1.5 py-0.5 rounded bg-amber-50 text-amber-800 font-medium">付箋 ${item.noteCount || 0}</span>
+                  <span class="text-slate-400">${item.numPages}P</span>
+                </div>
+              </div>
+              <div class="flex items-center justify-between text-[11px] text-slate-500 pt-2">
+                <span>${formatRelativeTime(item.updatedAt)}</span>
+                <span class="${cached ? 'text-emerald-700' : item.drivePdfId ? 'text-sky-700' : 'text-amber-700'} font-medium">
+                  ${cached ? 'すぐ開けます' : item.drivePdfId ? '☁️ Drive保存あり' : 'PDF要再選択'}
+                </span>
+              </div>
+            </div>
+          </div>
+          <div class="px-3.5 py-2 bg-[#faf8f4] border-t border-[#e5dfd3] flex items-center justify-between gap-2">
+            <button class="btn-card-open flex-1 py-1.5 rounded-lg theme-bg-accent hover:opacity-90 text-xs font-semibold transition">
+              ${cached ? '開いて書き込む' : item.drivePdfId ? '☁️ Driveから開く' : 'PDFを選んで開く'}
+            </button>
+            <button class="btn-card-json p-1.5 rounded-lg border border-[#ddd6c8] bg-white hover:bg-slate-50 text-slate-600 transition" title="レイヤーJSONを書き出す">
+              <svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="18" cy="5" r="3"/><circle cx="6" cy="12" r="3"/><circle cx="18" cy="19" r="3"/><line x1="8.59" x2="15.42" y1="13.51" y2="17.49"/><line x1="15.41" x2="8.59" y1="6.51" y2="10.49"/></svg>
+            </button>
+            <button class="btn-card-delete p-1.5 rounded-lg border border-red-200 bg-white hover:bg-red-50 text-red-600 transition" title="書庫から削除">
+              <svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 6h18"/><path d="M19 6v14c0 1-1 2-2 2H7c-1 0-2-1-2-2V6"/><path d="M8 6V4c0-1 1-2 2-2h4c1 0 2 1 2 2v2"/></svg>
+            </button>
+          </div>
+        `;
+
+        const openHandler = () => {
+          if (item.fp === 'sample001') {
+            openSampleDocument();
+            return;
+          }
+          if (!cached && item.drivePdfId && driveState.accessToken) {
+            showToast('GoogleドライブからPDFを読み込み中...');
+            downloadPdfFromDrive(item.drivePdfId, item.fp, item.fileName);
+            return;
+          }
+          if (!cached) {
+            // Must be synchronous inside click handler so browser allows file picker
+            state.pendingRelinkFp = item.fp;
+            showToast(`「${item.fileName}」を選択してください`);
+            document.getElementById('relink-pdf-upload').click();
+            return;
+          }
+          getPdfFromDb(item.fp).then(async (bytes) => {
+            if (bytes) {
+              await loadPdfBytes(bytes, item.fileName, true);
+              switchView('editor');
+            } else {
+              showToast('PDFの再選択が必要です。もう一度タップしてください');
+            }
+          });
+        };
+
+        card.querySelector('.card-open-area').addEventListener('click', openHandler);
+        card.querySelector('.btn-card-open').addEventListener('click', openHandler);
+
+        card.querySelector('.btn-card-json').addEventListener('click', () => {
+          try {
+            const raw = localStorage.getItem(storageKey(item.fp));
+            const pages = raw ? JSON.parse(raw).pages : {};
+            downloadJsonLayer(item.fp, item.fileName, pages);
+          } catch (e) {
+            showToast('書き込みデータがありません');
+          }
+        });
+
+        card.querySelector('.btn-card-delete').addEventListener('click', async () => {
+          const all = getLibraryIndex();
+          delete all[item.fp];
+          saveLibraryIndex(all);
+          try { localStorage.removeItem(storageKey(item.fp)); } catch (e) {}
+          await deletePdfFromDb(item.fp);
+          renderLibrary();
+          showToast('書庫から削除しました');
+        });
+
+        libraryGrid.appendChild(card);
+      }
+    }
+
+    function escapeHtml(str) {
+      return String(str).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+    }
+
+    function isDoublePageActive() {
+      if (state.numPages <= 1) return false;
+      if (state.spreadMode === 'double') return true;
+      if (state.spreadMode === 'single') return false;
+      return window.innerWidth > window.innerHeight && window.innerWidth >= 720;
+    }
+
+    async function computeFingerprint(uint8Array) {
+      const slice = uint8Array.slice(0, Math.min(65536, uint8Array.length));
+      const lenBytes = new TextEncoder().encode(String(uint8Array.length) + ':');
+      const combined = new Uint8Array(lenBytes.length + slice.length);
+      combined.set(lenBytes, 0);
+      combined.set(slice, lenBytes.length);
+      if (window.crypto && crypto.subtle) {
+        const hashBuf = await crypto.subtle.digest('SHA-256', combined);
+        return Array.from(new Uint8Array(hashBuf)).map(b => b.toString(16).padStart(2, '0')).join('').slice(0, 16);
+      }
+      let h = 2166136261;
+      for (let i = 0; i < combined.length; i++) {
+        h ^= combined[i];
+        h = Math.imul(h, 16777619);
+      }
+      return (h >>> 0).toString(16).padStart(8, '0');
+    }
+
+    function storageKey(fp) { return 'ndl_pdf_layer_' + fp; }
+
+    function saveToLocal() {
+      if (!state.fingerprint) return;
+      try {
+        localStorage.setItem(storageKey(state.fingerprint), JSON.stringify({
+          version: 1,
+          pdfFingerprint: state.fingerprint,
+          fileName: state.fileName,
+          updatedAt: new Date().toISOString(),
+          pages: state.annotations
+        }));
+        saveStatusEl.innerHTML = '<span class="w-1.5 h-1.5 rounded-full bg-emerald-500"></span>自動保存済み';
+        headerSavePill.innerHTML = '<span class="w-1.5 h-1.5 rounded-full bg-emerald-500"></span>保存済み';
+      } catch (e) {
+        saveStatusEl.innerHTML = '<span class="w-1.5 h-1.5 rounded-full bg-amber-500"></span>容量制限(JSON推奨)';
+        headerSavePill.innerHTML = '<span class="w-1.5 h-1.5 rounded-full bg-amber-500"></span>JSON推奨';
+      }
+      updateLibraryEntry({ fp: state.fingerprint, fileName: state.fileName, numPages: state.numPages });
+      updateSidebarAndBadges();
+      scheduleDriveLayerSync();
+    }
+
+    function loadFromLocal(fp) {
+      try {
+        const raw = localStorage.getItem(storageKey(fp));
+        if (raw) {
+          const parsed = JSON.parse(raw);
+          if (parsed && parsed.pages) {
+            state.annotations = parsed.pages;
+            showToast('保存済みの書き込みレイヤーを復元しました');
+            return;
+          }
+        }
+      } catch (e) {}
+      state.annotations = {};
+    }
+
+    function ensurePageData(pageNum) {
+      if (!state.annotations[pageNum]) {
+        state.annotations[pageNum] = { strokes: [], notes: [] };
+      }
+      return state.annotations[pageNum];
+    }
+
+    async function createSamplePdfBytes() {
+      const pdfDoc = await PDFLib.PDFDocument.create();
+      const font = await pdfDoc.embedFont(PDFLib.StandardFonts.Helvetica);
+      const fontBold = await pdfDoc.embedFont(PDFLib.StandardFonts.HelveticaBold);
+
+      const pagesMeta = [
+        {
+          title: 'PDF Layer Sample - Page 1',
+          subtitle: 'Archival Document Scan Simulation (ID: info:ndljp/pid/sample-001)',
+          lines: [
+            '1. Separation of Base PDF & Annotation Layer',
+            '   Because scanned archive PDFs are large image-based files, modifying',
+            '   and re-uploading the entire PDF on every stroke is impractical.',
+            '',
+            '2. Home Library & Auto Cache',
+            '   Every PDF you open is indexed in your Study Library with a',
+            '   page thumbnail and stroke count so you can resume in one tap.',
+            '',
+            '3. Two-Page Spread in Landscape',
+            '   In landscape view, pages automatically display side-by-side.',
+            '   Use the "左開き/右開き" button for vertical Japanese books!'
+          ]
+        },
+        {
+          title: 'PDF Layer Sample - Page 2',
+          subtitle: 'Cross-Device Sync Workflow via Lightweight JSON',
+          lines: [
+            'How Device Sync Works:',
+            '  [Device A] Open PDF -> Draw on Overlay -> Export Layer (.json)',
+            '  [Cloud]    Sync only the tiny .json file (a few KB)',
+            '  [Device B] Open same PDF -> Import Layer (.json) -> Instant Sync!',
+            '',
+            'Each page in a 2-page spread saves its own normalized (0.0-1.0)',
+            'coordinates, so annotations stay aligned in 1-page portrait too.'
+          ]
+        },
+        {
+          title: 'PDF Layer Sample - Page 3',
+          subtitle: 'Exporting Baked PDF for Archival Sharing',
+          lines: [
+            'When you need a standalone file to share or print:',
+            '  Click "PDF書出 (Export PDF)" in the top-right bar.',
+            '  pdf-lib embeds your vector strokes and notes directly onto',
+            '  each page and downloads a merged PDF file.'
+          ]
+        },
+        {
+          title: 'PDF Layer Sample - Page 4',
+          subtitle: 'Keyboard & Touch Shortcuts',
+          lines: [
+            'iPad + Apple Pencil:',
+            '  - Pinch with 2 fingers to zoom up to 800% at your focal spot',
+            '  - Tap with 2 fingers to Undo',
+            '  - Swipe left/right with finger to turn pages',
+            '',
+            'MacBook:',
+            '  - Cmd+Z to Undo, Left/Right arrows to turn pages',
+            '  - Hold Space to pan/scroll temporarily'
+          ]
+        }
+      ];
+
+      for (let i = 0; i < pagesMeta.length; i++) {
+        const meta = pagesMeta[i];
+        const page = pdfDoc.addPage([595, 842]);
+        page.drawRectangle({ x: 0, y: 0, width: 595, height: 842, color: PDFLib.rgb(0.98, 0.96, 0.92) });
+        page.drawRectangle({
+          x: 36, y: 36, width: 523, height: 770,
+          borderColor: PDFLib.rgb(0.65, 0.60, 0.52),
+          borderWidth: 1.5
+        });
+        page.drawText(meta.title, { x: 56, y: 760, size: 18, font: fontBold, color: PDFLib.rgb(0.15, 0.15, 0.2) });
+        page.drawText(meta.subtitle, { x: 56, y: 738, size: 10, font: font, color: PDFLib.rgb(0.45, 0.42, 0.38) });
+        page.drawLine({ start: { x: 56, y: 726 }, end: { x: 539, y: 726 }, thickness: 1, color: PDFLib.rgb(0.75, 0.70, 0.62) });
+
+        let y = 690;
+        for (const line of meta.lines) {
+          if (line.trim()) {
+            page.drawText(line, { x: 56, y, size: 11.5, font: font, color: PDFLib.rgb(0.2, 0.2, 0.22) });
+          }
+          y -= 22;
+        }
+        page.drawText(`- ${i + 1} / ${pagesMeta.length} -`, { x: 275, y: 52, size: 10, font: font, color: PDFLib.rgb(0.5, 0.48, 0.45) });
+      }
+      return await pdfDoc.save();
+    }
+
+    async function generateThumbnail(pdfDoc) {
+      try {
+        const page = await pdfDoc.getPage(1);
+        const vp = page.getViewport({ scale: 0.28 });
+        const c = document.createElement('canvas');
+        c.width = Math.floor(vp.width);
+        c.height = Math.floor(vp.height);
+        await page.render({ canvasContext: c.getContext('2d'), viewport: vp }).promise;
+        return c.toDataURL('image/jpeg', 0.72);
+      } catch (e) {
+        return null;
+      }
+    }
+
+    async function loadPdfBytes(bytes, fileName, skipCache = false) {
+      try {
+        state.pdfBytes = bytes;
+        state.fileName = fileName;
+        state.scale = 1.0;
+        state.fingerprint = await computeFingerprint(bytes);
+
+        const pdfjs = getPdfJs();
+        if (!pdfjs) throw new Error('PDF.js not loaded');
+        const loadingTask = pdfjs.getDocument({ data: bytes.slice() });
+        state.pdfDoc = await loadingTask.promise;
+        state.numPages = state.pdfDoc.numPages;
+        state.currentPage = 1;
+
+        docTitleEl.textContent = fileName;
+        docFpEl.textContent = 'ID: ' + state.fingerprint;
+        sidebarFpEl.textContent = state.fingerprint;
+        pageCountEl.textContent = state.numPages;
+        pageInput.max = state.numPages;
+
+        loadFromLocal(state.fingerprint);
+        const cached = skipCache ? true : await cachePdfInDb(state.fingerprint, bytes);
+        const thumb = await generateThumbnail(state.pdfDoc);
+        updateLibraryEntry({
+          fp: state.fingerprint,
+          fileName,
+          numPages: state.numPages,
+          thumbnail: thumb,
+          hasCachedPdf: cached
+        });
+
+        await renderPage(1);
+        updateSidebarAndBadges();
+        if (!skipCache && driveState.accessToken) {
+          uploadPdfToDriveIfMissing(state.fingerprint, fileName, bytes);
+        }
+      } catch (err) {
+        console.error(err);
+        renderFallbackSample();
+      }
+    }
+
+    async function openSampleDocument() {
+      if (typeof PDFLib !== 'undefined' && getPdfJs()) {
+        const sampleBytes = await createSamplePdfBytes();
+        await loadPdfBytes(sampleBytes, 'sample_document.pdf', true);
+      } else {
+        renderFallbackSample();
+      }
+      switchView('editor');
+    }
+
+    function renderFallbackSamplePageToSlot(slot, pageNum) {
+      const isDouble = isDoublePageActive();
+      const availW = (viewport.clientWidth - (isDouble ? 24 : 16)) / (isDouble ? 2 : 1);
+      const scaleW = Math.min(595, Math.max(260, availW)) * state.scale;
+      const w = Math.floor(scaleW);
+      const h = Math.floor(w * (842 / 595));
+      const dpr = Math.min(window.devicePixelRatio || 1, 3600 / Math.max(w, h));
+
+      slot.pdfCanvas.width = Math.floor(w * dpr);
+      slot.pdfCanvas.height = Math.floor(h * dpr);
+      slot.pdfCanvas.style.width = w + 'px';
+      slot.pdfCanvas.style.height = h + 'px';
+      slot.drawCanvas.width = slot.pdfCanvas.width;
+      slot.drawCanvas.height = slot.pdfCanvas.height;
+      slot.drawCanvas.style.width = w + 'px';
+      slot.drawCanvas.style.height = h + 'px';
+      slot.container.style.width = w + 'px';
+      slot.container.style.height = h + 'px';
+
+      const ctx = slot.pdfCtx;
+      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+      ctx.fillStyle = '#faf5eb';
+      ctx.fillRect(0, 0, w, h);
+      ctx.strokeStyle = '#a69985';
+      ctx.lineWidth = 1.5;
+      ctx.strokeRect(20, 20, w - 40, h - 40);
+      ctx.fillStyle = '#262633';
+      ctx.font = 'bold 16px sans-serif';
+      ctx.fillText(`PDF Sample - Page ${pageNum}`, 34, 58);
+      ctx.fillStyle = '#6b655c';
+      ctx.font = '11px sans-serif';
+      ctx.fillText('Separate Overlay Layer Mode', 34, 80);
+    }
+
+    function renderFallbackSample() {
+      state.numPages = 4;
+      state.fileName = 'sample_document.pdf';
+      state.fingerprint = 'sample001';
+      docTitleEl.textContent = state.fileName;
+      docFpEl.textContent = 'ID: sample001';
+      sidebarFpEl.textContent = 'sample001';
+      pageCountEl.textContent = '4';
+      pageInput.max = 4;
+      loadFromLocal('sample001');
+      updateLibraryEntry({ fp: 'sample001', fileName: state.fileName, numPages: 4, hasCachedPdf: true });
+      renderCurrentSpreadFallback();
+      updateSidebarAndBadges();
+    }
+
+    function computeSpreadPages(basePage) {
+      const doubleActive = isDoublePageActive();
+      if (!doubleActive) return [basePage, null];
+      const p1 = basePage;
+      const p2 = basePage + 1 <= state.numPages ? basePage + 1 : null;
+      if (state.rtlSpread && p2 !== null) return [p2, p1];
+      return [p1, p2];
+    }
+
+    function renderCurrentSpreadFallback() {
+      const [pA, pB] = computeSpreadPages(state.currentPage);
+      state.slotPages = [pA, pB];
+      slots[0].container.classList.remove('hidden');
+      renderFallbackSamplePageToSlot(slots[0], pA);
+      if (pB !== null) {
+        slots[1].container.classList.remove('hidden');
+        renderFallbackSamplePageToSlot(slots[1], pB);
+      } else {
+        slots[1].container.classList.add('hidden');
+      }
+      renderOverlay();
+      updateNavButtons();
+    }
+
+    async function renderSingleSlot(slot, pageNum, doubleActive) {
+      if (state.renderTasks[slot.idx]) {
+        try { state.renderTasks[slot.idx].cancel(); } catch (e) {}
+      }
+      const page = await state.pdfDoc.getPage(pageNum);
+      const unscaled = page.getViewport({ scale: 1 });
+      const padW = state.isFullscreen ? (doubleActive ? 16 : 8) : (doubleActive ? 28 : 20);
+      const padH = state.isFullscreen ? 16 : 56;
+      const availW = (viewport.clientWidth - padW) / (doubleActive ? 2 : 1);
+      const fitW = availW / unscaled.width;
+      const fitH = (viewport.clientHeight - padH) / unscaled.height;
+      const baseFit = state.isFullscreen || doubleActive ? Math.min(fitW, fitH) : fitW;
+      const effectiveScale = Math.max(0.3, baseFit) * state.scale;
+
+      const vp = page.getViewport({ scale: effectiveScale });
+      const rawDpr = window.devicePixelRatio || 1;
+      const maxDim = Math.max(vp.width, vp.height) * rawDpr;
+      const dpr = maxDim > 3600 ? (3600 / Math.max(vp.width, vp.height)) : rawDpr;
+      const wPx = Math.floor(vp.width);
+      const hPx = Math.floor(vp.height);
+      const bufW = Math.floor(vp.width * dpr);
+      const bufH = Math.floor(vp.height * dpr);
+
+      const offscreen = document.createElement('canvas');
+      offscreen.width = bufW;
+      offscreen.height = bufH;
+      const offCtx = offscreen.getContext('2d');
+      offCtx.setTransform(dpr, 0, 0, dpr, 0, 0);
+
+      state.renderTasks[slot.idx] = page.render({ canvasContext: offCtx, viewport: vp });
+      try {
+        await state.renderTasks[slot.idx].promise;
+      } catch (e) {
+        if (e.name !== 'RenderingCancelledException') console.error(e);
+        return;
+      }
+
+      slot.pdfCanvas.width = bufW;
+      slot.pdfCanvas.height = bufH;
+      slot.pdfCanvas.style.width = `${wPx}px`;
+      slot.pdfCanvas.style.height = `${hPx}px`;
+      slot.pdfCtx.setTransform(1, 0, 0, 1, 0, 0);
+      slot.pdfCtx.drawImage(offscreen, 0, 0);
+
+      slot.drawCanvas.width = bufW;
+      slot.drawCanvas.height = bufH;
+      slot.drawCanvas.style.width = `${wPx}px`;
+      slot.drawCanvas.style.height = `${hPx}px`;
+
+      slot.container.style.width = `${wPx}px`;
+      slot.container.style.height = `${hPx}px`;
+    }
+
+    async function renderPage(pageNum) {
+      state.currentPage = Math.max(1, Math.min(pageNum, state.numPages));
+      pageInput.value = state.currentPage;
+
+      if (!state.pdfDoc) {
+        renderCurrentSpreadFallback();
+        return;
+      }
+
+      const doubleActive = isDoublePageActive();
+      const [pA, pB] = computeSpreadPages(state.currentPage);
+      state.slotPages = [pA, pB];
+
+      slots[0].container.classList.remove('hidden');
+      const tasks = [renderSingleSlot(slots[0], pA, doubleActive)];
+      if (pB !== null) {
+        slots[1].container.classList.remove('hidden');
+        tasks.push(renderSingleSlot(slots[1], pB, doubleActive));
+      } else {
+        slots[1].container.classList.add('hidden');
+      }
+
+      await Promise.all(tasks);
+      renderOverlay();
+      updateNavButtons();
+    }
+
+    function drawStrokeOnCtx(ctx, stroke, w, h) {
+      const pts = stroke.points;
+      if (!pts || pts.length === 0) return;
+
+      const opacity = typeof stroke.opacity === 'number'
+        ? stroke.opacity
+        : (stroke.type === 'highlighter' ? 0.35 : stroke.type === 'marker' ? 0.45 : 1.0);
+      const scaleFactor = w / 800;
+
+      ctx.save();
+      ctx.globalAlpha = opacity;
+      ctx.strokeStyle = stroke.color;
+      ctx.fillStyle = stroke.color;
+
+      if (stroke.type === 'calligraphy') {
+        const rx = Math.max(2.0, stroke.width * 0.85 * scaleFactor);
+        const ry = Math.max(0.7, stroke.width * 0.24 * scaleFactor);
+        const angle = -Math.PI / 4;
+
+        const stampNib = (x, y, taper = 1.0) => {
+          ctx.beginPath();
+          ctx.ellipse(x, y, rx * taper, ry * taper, angle, 0, Math.PI * 2);
+          ctx.fill();
+        };
+
+        const sampleSeg = (x0, y0, cx, cy, x1, y1, tStart, tEnd) => {
+          const dist = Math.hypot(x1 - x0, y1 - y0);
+          const steps = Math.max(2, Math.min(36, Math.ceil(dist / 1.4)));
+          for (let sIdx = 0; sIdx <= steps; sIdx++) {
+            const u = sIdx / steps;
+            const inv = 1 - u;
+            const x = inv * inv * x0 + 2 * inv * u * cx + u * u * x1;
+            const y = inv * inv * y0 + 2 * inv * u * cy + u * u * y1;
+            const tGlobal = tStart + (tEnd - tStart) * u;
+            const taper = tGlobal < 0.06 ? 0.72 + (tGlobal / 0.06) * 0.28
+                        : tGlobal > 0.92 ? 0.68 + ((1 - tGlobal) / 0.08) * 0.32
+                        : 1.0;
+            stampNib(x, y, taper);
+          }
+        };
+
+        if (pts.length === 1) {
+          stampNib(pts[0].x * w, pts[0].y * h, 0.9);
+        } else if (pts.length === 2) {
+          const x0 = pts[0].x * w, y0 = pts[0].y * h;
+          const x1 = pts[1].x * w, y1 = pts[1].y * h;
+          sampleSeg(x0, y0, (x0 + x1) / 2, (y0 + y1) / 2, x1, y1, 0, 1);
+        } else {
+          let prevX = pts[0].x * w;
+          let prevY = pts[0].y * h;
+          const total = pts.length - 1;
+          for (let i = 1; i < pts.length - 1; i++) {
+            const cx = pts[i].x * w;
+            const cy = pts[i].y * h;
+            const nextX = ((pts[i].x + pts[i + 1].x) / 2) * w;
+            const nextY = ((pts[i].y + pts[i + 1].y) / 2) * h;
+            sampleSeg(prevX, prevY, cx, cy, nextX, nextY, (i - 1) / total, i / total);
+            prevX = nextX;
+            prevY = nextY;
+          }
+          const last = pts[pts.length - 1];
+          sampleSeg(prevX, prevY, (prevX + last.x * w) / 2, (prevY + last.y * h) / 2, last.x * w, last.y * h, (total - 1) / total, 1);
+        }
+        ctx.restore();
+        return;
+      }
+
+      if (stroke.type === 'marker') {
+        ctx.lineCap = 'square';
+        ctx.lineJoin = 'miter';
+        ctx.lineWidth = Math.max(2, stroke.width * 2.2 * scaleFactor);
+      } else if (stroke.type === 'highlighter') {
+        ctx.lineCap = 'round';
+        ctx.lineJoin = 'round';
+        ctx.lineWidth = Math.max(3, stroke.width * 3.2 * scaleFactor);
+      } else {
+        ctx.lineCap = 'round';
+        ctx.lineJoin = 'round';
+        ctx.lineWidth = Math.max(1.2, stroke.width * scaleFactor);
+      }
+
+      ctx.beginPath();
+      if (stroke.type === 'line' && pts.length >= 2) {
+        const first = pts[0];
+        const last = pts[pts.length - 1];
+        ctx.moveTo(first.x * w, first.y * h);
+        ctx.lineTo(last.x * w, last.y * h);
+      } else {
+        ctx.moveTo(pts[0].x * w, pts[0].y * h);
+        if (pts.length === 1) {
+          ctx.lineTo(pts[0].x * w + 0.5, pts[0].y * h + 0.5);
+        } else if (pts.length === 2) {
+          ctx.lineTo(pts[1].x * w, pts[1].y * h);
+        } else {
+          for (let i = 1; i < pts.length - 1; i++) {
+            const midX = ((pts[i].x + pts[i + 1].x) / 2) * w;
+            const midY = ((pts[i].y + pts[i + 1].y) / 2) * h;
+            ctx.quadraticCurveTo(pts[i].x * w, pts[i].y * h, midX, midY);
+          }
+          const last = pts[pts.length - 1];
+          ctx.lineTo(last.x * w, last.y * h);
+        }
+      }
+      ctx.stroke();
+      ctx.restore();
+    }
+
+    function renderOverlayForSlot(slot) {
+      const pageNum = state.slotPages[slot.idx];
+      const w = slot.drawCanvas.width;
+      const h = slot.drawCanvas.height;
+      slot.drawCtx.clearRect(0, 0, w, h);
+      slot.notesLayer.innerHTML = '';
+
+      if (!pageNum || !state.layerVisible) return;
+      const pageData = ensurePageData(pageNum);
+
+      for (const stroke of pageData.strokes) {
+        drawStrokeOnCtx(slot.drawCtx, stroke, w, h);
+      }
+      if (state.currentStroke && state.activeSlotIndex === slot.idx) {
+        drawStrokeOnCtx(slot.drawCtx, state.currentStroke, w, h);
+      }
+
+      for (const note of pageData.notes) {
+        const pin = document.createElement('div');
+        pin.className = 'absolute pointer-events-auto -translate-x-1/2 -translate-y-1/2 group';
+        pin.style.left = `${note.x * 100}%`;
+        pin.style.top = `${note.y * 100}%`;
+
+        const badge = document.createElement('button');
+        badge.className = 'w-7 h-7 rounded-full bg-amber-400 hover:bg-amber-300 border-2 border-white shadow-md flex items-center justify-center text-amber-950 transition transform hover:scale-110';
+        badge.innerHTML = '<svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M16 3H5a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V8Z"/><path d="M15 3v4a2 2 0 0 0 2 2h4"/></svg>';
+
+        const tooltip = document.createElement('div');
+        tooltip.className = 'hidden group-hover:block absolute left-8 top-0 bg-amber-50 border border-amber-300 text-slate-800 text-xs p-2 rounded-lg shadow-lg w-48 z-30 whitespace-pre-wrap break-words pointer-events-none';
+        tooltip.textContent = note.text;
+
+        badge.addEventListener('click', (e) => {
+          e.stopPropagation();
+          if (state.tool === 'eraser') {
+            deleteNoteById(pageNum, note.id);
+          } else {
+            openNoteModal({ page: pageNum, id: note.id, x: note.x, y: note.y, text: note.text });
+          }
+        });
+
+        pin.appendChild(badge);
+        pin.appendChild(tooltip);
+        slot.notesLayer.appendChild(pin);
+      }
+    }
+
+    function renderOverlay() {
+      slots.forEach(renderOverlayForSlot);
+    }
+
+    function getNormalizedPos(e, canvas) {
+      const rect = canvas.getBoundingClientRect();
+      return {
+        x: Math.max(0, Math.min(1, (e.clientX - rect.left) / rect.width)),
+        y: Math.max(0, Math.min(1, (e.clientY - rect.top) / rect.height))
+      };
+    }
+
+    function pushUndoSnapshot(pageNum) {
+      const pageData = ensurePageData(pageNum);
+      state.undoStack.push({
+        page: pageNum,
+        strokes: JSON.parse(JSON.stringify(pageData.strokes)),
+        notes: JSON.parse(JSON.stringify(pageData.notes))
+      });
+      if (state.undoStack.length > 40) state.undoStack.shift();
+    }
+
+    function performUndo() {
+      if (state.undoStack.length > 0) {
+        const snap = state.undoStack.pop();
+        state.annotations[snap.page] = { strokes: snap.strokes, notes: snap.notes };
+        if (!state.slotPages.includes(snap.page)) renderPage(snap.page);
+        else renderOverlay();
+        saveToLocal();
+        showToast('直前の操作を取り消しました');
+        return true;
+      }
+      const pageData = ensurePageData(state.currentPage);
+      if (pageData.strokes.length > 0) {
+        pageData.strokes.pop();
+        renderOverlay();
+        saveToLocal();
+        showToast('直前の線を取り消しました');
+        return true;
+      }
+      return false;
+    }
+
+    function drawSegmentIncremental(slot, stroke, p1, p2) {
+      if (stroke.type === 'line') {
+        renderOverlayForSlot(slot);
+        return;
+      }
+      const ctx = slot.drawCtx;
+      const w = slot.drawCanvas.width;
+      const h = slot.drawCanvas.height;
+      const scaleFactor = w / 800;
+
+      if (stroke.type === 'calligraphy') {
+        const rx = Math.max(2.0, stroke.width * 0.85 * scaleFactor);
+        const ry = Math.max(0.7, stroke.width * 0.24 * scaleFactor);
+        const angle = -Math.PI / 4;
+        const x0 = p1.x * w, y0 = p1.y * h;
+        const x1 = p2.x * w, y1 = p2.y * h;
+        const dist = Math.hypot(x1 - x0, y1 - y0);
+        const steps = Math.max(1, Math.min(28, Math.ceil(dist / 1.4)));
+        ctx.save();
+        ctx.fillStyle = stroke.color;
+        ctx.globalAlpha = stroke.opacity;
+        for (let sIdx = 0; sIdx <= steps; sIdx++) {
+          const u = sIdx / steps;
+          ctx.beginPath();
+          ctx.ellipse(x0 + (x1 - x0) * u, y0 + (y1 - y0) * u, rx, ry, angle, 0, Math.PI * 2);
+          ctx.fill();
+        }
+        ctx.restore();
+        return;
+      }
+
+      ctx.save();
+      ctx.strokeStyle = stroke.color;
+      ctx.globalAlpha = stroke.opacity;
+      if (stroke.type === 'marker') {
+        ctx.lineCap = 'square';
+        ctx.lineWidth = Math.max(2, stroke.width * 2.2 * scaleFactor);
+      } else if (stroke.type === 'highlighter') {
+        ctx.lineCap = 'round';
+        ctx.lineWidth = Math.max(3, stroke.width * 3.2 * scaleFactor);
+      } else {
+        ctx.lineCap = 'round';
+        ctx.lineWidth = Math.max(1.2, stroke.width * scaleFactor);
+      }
+      ctx.beginPath();
+      ctx.moveTo(p1.x * w, p1.y * h);
+      ctx.lineTo(p2.x * w, p2.y * h);
+      ctx.stroke();
+      ctx.restore();
+    }
+
+    let lastTapTime = 0, lastTapPos = { x: -1, y: -1 }, lastTapPage = 1;
+    let pointerDownInfo = null, activePointerId = null;
+
+    function handleStationaryDoubleTap(pageNum, pos) {
+      const now = Date.now();
+      const dist = Math.hypot(pos.x - lastTapPos.x, pos.y - lastTapPos.y);
+      if (now - lastTapTime < 300 && dist < 0.018 && lastTapPage === pageNum) {
+        lastTapTime = 0;
+        const erased = eraseNear(pageNum, pos, 0.035, true);
+        if (erased) showToast('ダブルタップで書き込みを消去しました');
+        else performUndo();
+        return true;
+      }
+      lastTapTime = now;
+      lastTapPos = pos;
+      lastTapPage = pageNum;
+      return false;
+    }
+
+    function shouldBlockTouchScroll(e) {
+      if (e.touches.length >= 2) return false;
+      if (e.touches.length !== 1 || !state.layerVisible) return false;
+      const t = e.touches[0];
+      const isStylus = t.touchType === 'stylus';
+      if (state.autoPenMode) return isStylus;
+      return state.tool !== 'view';
+    }
+
+    slots.forEach(slot => {
+      const canvas = slot.drawCanvas;
+
+      canvas.addEventListener('touchstart', (e) => {
+        if (shouldBlockTouchScroll(e)) e.preventDefault();
+      }, { passive: false });
+
+      canvas.addEventListener('touchmove', (e) => {
+        if ((shouldBlockTouchScroll(e) || state.isDrawing) && e.touches.length === 1) {
+          e.preventDefault();
+        }
+      }, { passive: false });
+
+      canvas.addEventListener('pointerdown', (e) => {
+        if (state.view !== 'editor') return;
+        const pageNum = state.slotPages[slot.idx];
+        if (!pageNum || !e.isPrimary || state.isPinching) {
+          state.isDrawing = false;
+          state.currentStroke = null;
+          activePointerId = null;
+          pointerDownInfo = null;
+          renderOverlay();
+          return;
+        }
+        if (!state.layerVisible) return;
+
+        const pos = getNormalizedPos(e, canvas);
+        const isStylus = e.pointerType === 'pen';
+        const isFinger = e.pointerType === 'touch';
+
+        if (state.autoPenMode && isFinger) {
+          pointerDownInfo = { slotIdx: slot.idx, pageNum, pos, time: Date.now(), moved: 0, isViewTap: true };
+          return;
+        }
+
+        const activeTool = (state.autoPenMode && isStylus && state.tool === 'view')
+          ? state.lastPenTool
+          : state.tool;
+
+        if (activeTool === 'view') {
+          pointerDownInfo = { slotIdx: slot.idx, pageNum, pos, time: Date.now(), moved: 0, isViewTap: true };
+          return;
+        }
+
+        e.preventDefault();
+        state.activeSlotIndex = slot.idx;
+        activePointerId = e.pointerId;
+        pointerDownInfo = { slotIdx: slot.idx, pageNum, pos, time: Date.now(), moved: 0, isViewTap: false };
+
+        if (activeTool === 'note') {
+          openNoteModal({ page: pageNum, id: null, x: pos.x, y: pos.y, text: '' });
+          pointerDownInfo = null;
+          activePointerId = null;
+          return;
+        }
+
+        if (activeTool === 'eraser') {
+          pushUndoSnapshot(pageNum);
+          state.isDrawing = true;
+          eraseNear(pageNum, pos, 0.025, false);
+          return;
+        }
+
+        state.isDrawing = true;
+        state.currentStroke = {
+          id: Date.now().toString(36) + Math.random().toString(36).slice(2, 6),
+          type: activeTool,
+          color: state.color,
+          width: state.strokeWidth,
+          opacity: state.strokeOpacity,
+          createdAt: Date.now(),
+          points: [pos]
+        };
+        drawSegmentIncremental(slot, state.currentStroke, pos, { x: pos.x + 0.0002, y: pos.y + 0.0002 });
+      });
+
+      slot.container.addEventListener('pointerdown', (e) => {
+        if (state.view !== 'editor') return;
+        const pageNum = state.slotPages[slot.idx];
+        if (!pageNum || !e.isPrimary || state.tool !== 'view' || state.autoPenMode || !state.layerVisible) return;
+        const pos = getNormalizedPos(e, canvas);
+        pointerDownInfo = { slotIdx: slot.idx, pageNum, pos, time: Date.now(), moved: 0, isViewTap: true };
+      });
+      slot.container.addEventListener('pointerup', (e) => {
+        if (state.view !== 'editor') return;
+        const pageNum = state.slotPages[slot.idx];
+        if (!pageNum || !e.isPrimary || state.tool !== 'view' || state.autoPenMode || !state.layerVisible || !pointerDownInfo) return;
+        const pos = getNormalizedPos(e, canvas);
+        const moved = Math.hypot(pos.x - pointerDownInfo.pos.x, pos.y - pointerDownInfo.pos.y);
+        const dur = Date.now() - pointerDownInfo.time;
+        pointerDownInfo = null;
+        if (moved < 0.008 && dur < 240) {
+          handleStationaryDoubleTap(pageNum, pos);
+        }
+      });
+    });
+
+    window.addEventListener('pointermove', (e) => {
+      if (state.view !== 'editor' || !state.isDrawing || state.isPinching) return;
+      if (activePointerId !== null && e.pointerId !== activePointerId) return;
+
+      const slot = slots[state.activeSlotIndex];
+      const pageNum = state.slotPages[slot.idx];
+      if (!pageNum) return;
+
+      const pos = getNormalizedPos(e, slot.drawCanvas);
+      if (pointerDownInfo) {
+        pointerDownInfo.moved = Math.max(
+          pointerDownInfo.moved,
+          Math.hypot(pos.x - pointerDownInfo.pos.x, pos.y - pointerDownInfo.pos.y)
+        );
+      }
+
+      if (state.tool === 'eraser') {
+        eraseNear(pageNum, pos, 0.025, false);
+        return;
+      }
+
+      if (state.currentStroke) {
+        const pts = state.currentStroke.points;
+        const prevPos = pts[pts.length - 1];
+        if (state.currentStroke.type === 'line') {
+          if (pts.length === 1) pts.push(pos);
+          else pts[1] = pos;
+          drawSegmentIncremental(slot, state.currentStroke, pts[0], pos);
+        } else {
+          pts.push(pos);
+          drawSegmentIncremental(slot, state.currentStroke, prevPos, pos);
+        }
+      }
+    });
+
+    function finishStroke(e) {
+      if (state.view !== 'editor') return;
+      if (e && activePointerId !== null && e.pointerId !== undefined && e.pointerId !== activePointerId) return;
+
+      if (pointerDownInfo && pointerDownInfo.isViewTap) {
+        const info = pointerDownInfo;
+        pointerDownInfo = null;
+        if (info.moved < 0.008 && Date.now() - info.time < 240) {
+          handleStationaryDoubleTap(info.pageNum, info.pos);
+        }
+        return;
+      }
+
+      if (!state.isDrawing) {
+        pointerDownInfo = null;
+        activePointerId = null;
+        return;
+      }
+
+      state.isDrawing = false;
+      activePointerId = null;
+      const slot = slots[state.activeSlotIndex];
+      const pageNum = state.slotPages[slot.idx];
+
+      const info = pointerDownInfo;
+      pointerDownInfo = null;
+      if (info && info.moved < 0.003 && (Date.now() - info.time) < 160 && state.currentStroke && state.currentStroke.points.length <= 2) {
+        const now = Date.now();
+        const dist = Math.hypot(info.pos.x - lastTapPos.x, info.pos.y - lastTapPos.y);
+        if (now - lastTapTime < 280 && dist < 0.015 && lastTapPage === pageNum) {
+          lastTapTime = 0;
+          state.currentStroke = null;
+          const pageData = ensurePageData(pageNum);
+          if (pageData.strokes.length > 0) {
+            const last = pageData.strokes[pageData.strokes.length - 1];
+            if (last.points.length <= 2 && now - (last.createdAt || 0) < 350) {
+              pageData.strokes.pop();
+            }
+          }
+          renderOverlay();
+          const erased = eraseNear(pageNum, info.pos, 0.035, true);
+          if (erased) showToast('ダブルタップで書き込みを消去しました');
+          else performUndo();
+          return;
+        }
+        lastTapTime = now;
+        lastTapPos = info.pos;
+        lastTapPage = pageNum;
+      }
+
+      if (state.currentStroke && pageNum) {
+        pushUndoSnapshot(pageNum);
+        const pageData = ensurePageData(pageNum);
+        pageData.strokes.push(state.currentStroke);
+        state.currentStroke = null;
+        renderOverlayForSlot(slot);
+        saveToLocal();
+      }
+    }
+
+    window.addEventListener('pointerup', finishStroke);
+    window.addEventListener('pointercancel', () => {
+      state.isDrawing = false;
+      state.currentStroke = null;
+      pointerDownInfo = null;
+      activePointerId = null;
+      state.isPinching = false;
+      renderOverlay();
+    });
+
+    function eraseNear(pageNum, pos, threshold = 0.025, recordUndo = true) {
+      const pageData = ensurePageData(pageNum);
+      const hasStroke = pageData.strokes.some(stroke =>
+        stroke.points.some(p => Math.hypot(p.x - pos.x, p.y - pos.y) < threshold)
+      );
+      const hasNote = pageData.notes.some(note =>
+        Math.hypot(note.x - pos.x, note.y - pos.y) < threshold * 1.4
+      );
+      if (!hasStroke && !hasNote) return false;
+
+      if (recordUndo) pushUndoSnapshot(pageNum);
+      pageData.strokes = pageData.strokes.filter(stroke =>
+        !stroke.points.some(p => Math.hypot(p.x - pos.x, p.y - pos.y) < threshold)
+      );
+      pageData.notes = pageData.notes.filter(note =>
+        Math.hypot(note.x - pos.x, note.y - pos.y) >= threshold * 1.4
+      );
+      renderOverlay();
+      saveToLocal();
+      return true;
+    }
+
+    function deleteNoteById(pageNum, noteId) {
+      pushUndoSnapshot(pageNum);
+      const pageData = ensurePageData(pageNum);
+      pageData.notes = pageData.notes.filter(n => n.id !== noteId);
+      renderOverlay();
+      saveToLocal();
+      showToast('付箋を削除しました');
+    }
+
+    // Tool, Size, Opacity & Color Selection
+    const widthSlider = document.getElementById('stroke-width');
+    const widthLabel = document.getElementById('stroke-width-label');
+    const opacitySlider = document.getElementById('stroke-opacity');
+    const opacityLabel = document.getElementById('stroke-opacity-label');
+
+    function setOpacityUI(pct) {
+      state.strokeOpacity = pct / 100;
+      opacitySlider.value = pct;
+      opacityLabel.textContent = pct + '%';
+    }
+    function setWidthUI(px) {
+      state.strokeWidth = px;
+      widthSlider.value = px;
+      widthLabel.textContent = px;
+    }
+
+    function syncCanvasInteraction() {
+      const tool = state.tool;
+      slots.forEach(slot => {
+        const dc = slot.drawCanvas;
+        dc.classList.remove('drawing-active', 'eraser-active', 'note-active', 'auto-pen-touch-scroll');
+        if (['pen', 'calligraphy', 'marker', 'highlighter', 'line'].includes(tool)) {
+          dc.classList.add('drawing-active');
+          if (state.autoPenMode) dc.classList.add('auto-pen-touch-scroll');
+          dc.style.pointerEvents = 'auto';
+        } else if (tool === 'eraser') {
+          dc.classList.add('eraser-active');
+          if (state.autoPenMode) dc.classList.add('auto-pen-touch-scroll');
+          dc.style.pointerEvents = 'auto';
+        } else if (tool === 'note') {
+          dc.classList.add('note-active');
+          dc.style.pointerEvents = 'auto';
+        } else {
+          if (state.autoPenMode) {
+            dc.classList.add('drawing-active', 'auto-pen-touch-scroll');
+            dc.style.pointerEvents = 'auto';
+          } else {
+            dc.style.pointerEvents = 'none';
+          }
+        }
+      });
+    }
+
+    function setTool(tool) {
+      state.tool = tool;
+      if (['pen', 'calligraphy', 'marker', 'highlighter', 'line', 'eraser', 'note'].includes(tool)) {
+        state.lastPenTool = tool;
+      }
+      if (tool === 'highlighter') {
+        if (state.strokeOpacity > 0.6) setOpacityUI(35);
+        if (state.strokeWidth < 6) setWidthUI(10);
+      } else if (tool === 'marker') {
+        if (state.strokeOpacity > 0.7) setOpacityUI(50);
+        if (state.strokeWidth < 5) setWidthUI(8);
+      } else if (tool === 'pen' || tool === 'calligraphy' || tool === 'line') {
+        if (state.strokeOpacity < 0.7) setOpacityUI(100);
+        if (state.strokeWidth > 10) setWidthUI(4);
+      }
+
+      document.querySelectorAll('.tool-btn').forEach(btn => {
+        if (btn.dataset.tool === tool) {
+          btn.classList.add('theme-bg-accent', 'shadow-sm');
+          btn.classList.remove('text-slate-600', 'hover:bg-white/70');
+        } else {
+          btn.classList.remove('theme-bg-accent', 'shadow-sm');
+          btn.classList.add('text-slate-600', 'hover:bg-white/70');
+        }
+      });
+      syncCanvasInteraction();
+    }
+
+    document.querySelectorAll('.tool-btn').forEach(btn => btn.addEventListener('click', () => setTool(btn.dataset.tool)));
+    document.querySelectorAll('.color-btn').forEach(btn => {
+      btn.addEventListener('click', () => {
+        state.color = btn.dataset.color;
+        document.querySelectorAll('.color-btn').forEach(b => b.classList.remove('ring-2', 'ring-slate-900'));
+        btn.classList.add('ring-2', 'ring-slate-900');
+        if (state.tool === 'view' || state.tool === 'eraser') setTool('pen');
+      });
+    });
+
+    widthSlider.addEventListener('input', (e) => setWidthUI(Number(e.target.value)));
+    opacitySlider.addEventListener('input', (e) => setOpacityUI(Number(e.target.value)));
+
+    // Home / Library Event Wiring
+    document.getElementById('btn-go-home').addEventListener('click', () => switchView('home'));
+    document.getElementById('btn-back-to-active').addEventListener('click', () => switchView('editor'));
+    librarySearch.addEventListener('input', renderLibrary);
+    librarySort.addEventListener('change', renderLibrary);
+
+    async function handleIncomingPdfFile(file) {
+      if (!file) return;
+      const buf = await file.arrayBuffer();
+      const bytes = new Uint8Array(buf);
+      await loadPdfBytes(bytes, file.name);
+      switchView('editor');
+      showToast(`${file.name} を読み込みました`);
+    }
+
+    document.getElementById('pdf-upload').addEventListener('change', (e) => handleIncomingPdfFile(e.target.files[0]));
+    document.getElementById('banner-pdf-upload').addEventListener('change', (e) => handleIncomingPdfFile(e.target.files[0]));
+    document.getElementById('relink-pdf-upload').addEventListener('change', async (e) => {
+      const file = e.target.files[0];
+      if (!file) return;
+      await handleIncomingPdfFile(file);
+      state.pendingRelinkFp = null;
+      e.target.value = '';
+    });
+
+    // Drag & Drop anywhere
+    const dropOverlay = document.getElementById('drop-overlay');
+    window.addEventListener('dragover', (e) => { e.preventDefault(); dropOverlay.classList.remove('hidden'); });
+    window.addEventListener('dragleave', (e) => { if (e.relatedTarget === null) dropOverlay.classList.add('hidden'); });
+    window.addEventListener('drop', async (e) => {
+      e.preventDefault();
+      dropOverlay.classList.add('hidden');
+      const file = e.dataTransfer.files[0];
+      if (file && file.type === 'application/pdf') await handleIncomingPdfFile(file);
+    });
+
+    // Undo, Clear, Layer, Spread, Zoom
+    document.getElementById('btn-undo').addEventListener('click', () => performUndo());
+    document.getElementById('btn-clear-page').addEventListener('click', () => {
+      state.slotPages.forEach(p => {
+        if (p) {
+          pushUndoSnapshot(p);
+          state.annotations[p] = { strokes: [], notes: [] };
+        }
+      });
+      renderOverlay();
+      saveToLocal();
+      showToast('表示中ページの書き込みを消去しました');
+    });
+
+    document.getElementById('btn-toggle-layer').addEventListener('click', () => {
+      state.layerVisible = !state.layerVisible;
+      const eyeBtn = document.getElementById('btn-toggle-layer');
+      const icon = document.getElementById('icon-layer-eye');
+      icon.setAttribute('data-lucide', state.layerVisible ? 'eye' : 'eye-off');
+      eyeBtn.classList.toggle('bg-[#e5dfd3]', !state.layerVisible);
+      if (window.lucide) lucide.createIcons();
+      renderOverlay();
+      showToast(state.layerVisible ? '書き込みレイヤーを表示' : '書き込みレイヤーを非表示');
+    });
+
+    const spreadLabels = { auto: '自動見開き', single: '1P表示', double: '2P見開き' };
+    document.getElementById('btn-spread-mode').addEventListener('click', () => {
+      const order = ['auto', 'double', 'single'];
+      state.spreadMode = order[(order.indexOf(state.spreadMode) + 1) % order.length];
+      document.getElementById('spread-mode-label').textContent = spreadLabels[state.spreadMode];
+      renderPage(state.currentPage);
+    });
+
+    document.getElementById('btn-rtl-toggle').addEventListener('click', () => {
+      state.rtlSpread = !state.rtlSpread;
+      document.getElementById('rtl-label').textContent = state.rtlSpread ? '右開き' : '左開き';
+      renderPage(state.currentPage);
+      showToast(state.rtlSpread ? '右開き（和書・縦書き向き）' : '左開き（横書き向き）');
+    });
+
+    function pageStep() { return isDoublePageActive() ? 2 : 1; }
+
+    function updateNavButtons() {
+      const step = pageStep();
+      document.getElementById('btn-prev-page').disabled = state.currentPage <= 1;
+      document.getElementById('btn-next-page').disabled = state.currentPage + step > state.numPages;
+      zoomLabel.textContent = Math.round(state.scale * 100) + '%';
+
+      const second = state.slotPages[0] === state.currentPage ? state.slotPages[1] : state.slotPages[0];
+      if (isDoublePageActive() && second && second !== state.currentPage) {
+        pageRangeExtra.textContent = `-${second}`;
+        pageRangeExtra.classList.remove('hidden');
+      } else {
+        pageRangeExtra.classList.add('hidden');
+      }
+    }
+
+    document.getElementById('btn-prev-page').addEventListener('click', () => renderPage(Math.max(1, state.currentPage - pageStep())));
+    document.getElementById('btn-next-page').addEventListener('click', () => renderPage(Math.min(state.numPages, state.currentPage + pageStep())));
+    pageInput.addEventListener('change', (e) => {
+      const val = parseInt(e.target.value, 10);
+      if (!isNaN(val)) renderPage(val);
+    });
+
+    document.getElementById('btn-zoom-in').addEventListener('click', () => {
+      state.scale = Math.min(8.0, Number((state.scale + 0.25).toFixed(2)));
+      renderPage(state.currentPage);
+    });
+    document.getElementById('btn-zoom-out').addEventListener('click', () => {
+      state.scale = Math.max(0.5, Number((state.scale - 0.25).toFixed(2)));
+      renderPage(state.currentPage);
+    });
+
+    // Sticky Note Modal
+    const noteModal = document.getElementById('note-modal');
+    const noteTextarea = document.getElementById('note-textarea');
+    const btnDeleteNote = document.getElementById('btn-delete-note');
+
+    function openNoteModal(target) {
+      state.editingNoteTarget = target;
+      noteTextarea.value = target.text || '';
+      btnDeleteNote.classList.toggle('hidden', !target.id);
+      noteModal.classList.remove('hidden');
+      setTimeout(() => noteTextarea.focus(), 50);
+    }
+    function closeNoteModal() {
+      noteModal.classList.add('hidden');
+      state.editingNoteTarget = null;
+    }
+
+    document.getElementById('btn-cancel-note').addEventListener('click', closeNoteModal);
+    document.getElementById('btn-cancel-note-2').addEventListener('click', closeNoteModal);
+    btnDeleteNote.addEventListener('click', () => {
+      if (state.editingNoteTarget && state.editingNoteTarget.id) {
+        deleteNoteById(state.editingNoteTarget.page, state.editingNoteTarget.id);
+      }
+      closeNoteModal();
+    });
+
+    document.getElementById('btn-save-note').addEventListener('click', () => {
+      const text = noteTextarea.value.trim();
+      if (!text || !state.editingNoteTarget) {
+        closeNoteModal();
+        return;
+      }
+      const { page, id, x, y } = state.editingNoteTarget;
+      pushUndoSnapshot(page);
+      const pageData = ensurePageData(page);
+      if (id) {
+        const existing = pageData.notes.find(n => n.id === id);
+        if (existing) existing.text = text;
+      } else {
+        pageData.notes.push({ id: 'n_' + Date.now().toString(36), x, y, text });
+      }
+      closeNoteModal();
+      renderOverlay();
+      saveToLocal();
+      showToast('付箋メモを保存しました');
+    });
+
+    // Sidebar Toggle & List
+    document.getElementById('btn-toggle-sidebar').addEventListener('click', () => sidebarEl.classList.toggle('hidden'));
+    document.getElementById('btn-close-sidebar').addEventListener('click', () => sidebarEl.classList.add('hidden'));
+
+    function updateSidebarAndBadges() {
+      let totalItems = 0;
+      const cards = [];
+      const pageNums = Object.keys(state.annotations).map(Number).sort((a, b) => a - b);
+
+      for (const p of pageNums) {
+        const data = state.annotations[p];
+        const sCount = data.strokes ? data.strokes.length : 0;
+        const nList = data.notes || [];
+        totalItems += sCount + nList.length;
+
+        if (sCount > 0 || nList.length > 0) {
+          const card = document.createElement('div');
+          card.className = `p-2.5 rounded-lg border cursor-pointer transition ${state.slotPages.includes(p) ? 'bg-indigo-50 border-indigo-200' : 'bg-white border-[#e5dfd3] hover:bg-[#faf8f4]'}`;
+          card.innerHTML = `
+            <div class="flex items-center justify-between font-bold text-slate-800 mb-1">
+              <span>ページ ${p}</span>
+              <span class="text-[11px] font-normal text-slate-500">線 ${sCount} / 付箋 ${nList.length}</span>
+            </div>
+          `;
+          if (nList.length > 0) {
+            const ul = document.createElement('div');
+            ul.className = 'space-y-1 mt-1';
+            nList.forEach(n => {
+              const item = document.createElement('div');
+              item.className = 'text-[11px] bg-amber-50 border border-amber-200 rounded px-2 py-1 text-slate-700 truncate';
+              item.textContent = n.text;
+              ul.appendChild(item);
+            });
+            card.appendChild(ul);
+          }
+          card.addEventListener('click', () => renderPage(p));
+          cards.push(card);
+        }
+      }
+
+      totalNotesBadge.textContent = totalItems;
+      annotationListEl.innerHTML = '';
+      annotationListEl.append(...(cards.length ? cards : [Object.assign(document.createElement('p'), {
+        className: 'text-slate-400 text-center py-6',
+        textContent: '書き込みや付箋がありません'
+      })]));
+    }
+
+    // Export / Import JSON Layer
+    function downloadJsonLayer(fp, fileName, pagesObj) {
+      const payload = {
+        version: 1,
+        pdfFingerprint: fp,
+        fileName,
+        updatedAt: new Date().toISOString(),
+        pages: pagesObj
+      };
+      const blob = new Blob([JSON.stringify(payload, null, 2)], { type: 'application/json' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = `${fileName.replace(/\.pdf$/i, '')}_layer_${fp.slice(0, 6)}.json`;
+      a.click();
+      URL.revokeObjectURL(url);
+      showToast('書き込みレイヤー(.json)を保存しました');
+    }
+
+    document.getElementById('btn-export-json').addEventListener('click', () => {
+      downloadJsonLayer(state.fingerprint, state.fileName, state.annotations);
+    });
+
+    document.getElementById('json-upload').addEventListener('change', async (e) => {
+      const file = e.target.files[0];
+      if (!file) return;
+      try {
+        const parsed = JSON.parse(await file.text());
+        if (!parsed || !parsed.pages) throw new Error('Invalid');
+        state.annotations = parsed.pages;
+        renderOverlay();
+        saveToLocal();
+        showToast(parsed.pdfFingerprint && parsed.pdfFingerprint !== state.fingerprint
+          ? '別PDFのレイヤーを現在のPDFに重ねました'
+          : '書き込みレイヤーを同期・復元しました');
+      } catch (err) {
+        showToast('レイヤーJSONの読み込みに失敗しました');
+      }
+      e.target.value = '';
+    });
+
+    // Export Baked PDF via pdf-lib
+    function hexToRgb(hex) {
+      const clean = hex.replace('#', '');
+      return PDFLib.rgb(
+        parseInt(clean.slice(0, 2), 16) / 255,
+        parseInt(clean.slice(2, 4), 16) / 255,
+        parseInt(clean.slice(4, 6), 16) / 255
+      );
+    }
+
+    document.getElementById('btn-export-pdf').addEventListener('click', async () => {
+      if (!state.pdfBytes) {
+        showToast('この環境ではPDF書出用の実PDFが読み込まれていません');
+        return;
+      }
+      showToast('PDFに書き込みを合成中...');
+      try {
+        const pdfDoc = await PDFLib.PDFDocument.load(state.pdfBytes);
+        const pages = pdfDoc.getPages();
+        const font = await pdfDoc.embedFont(PDFLib.StandardFonts.Helvetica);
+
+        for (const [pageStr, data] of Object.entries(state.annotations)) {
+          const pIdx = Number(pageStr) - 1;
+          if (pIdx < 0 || pIdx >= pages.length) continue;
+          const page = pages[pIdx];
+          const { width, height } = page.getSize();
+
+          for (const stroke of (data.strokes || [])) {
+            const pts = stroke.points;
+            if (!pts || pts.length < 2) continue;
+            const color = hexToRgb(stroke.color || '#dc2626');
+            const opacity = typeof stroke.opacity === 'number'
+              ? stroke.opacity
+              : (stroke.type === 'highlighter' ? 0.35 : stroke.type === 'marker' ? 0.45 : 1.0);
+            const mult = stroke.type === 'highlighter' ? 3.2 : stroke.type === 'marker' ? 2.2 : 1.0;
+            const thickness = stroke.width * mult * (width / 800);
+
+            if (stroke.type === 'line') {
+              const p1 = pts[0], p2 = pts[pts.length - 1];
+              page.drawLine({
+                start: { x: p1.x * width, y: height - p1.y * height },
+                end: { x: p2.x * width, y: height - p2.y * height },
+                thickness: Math.max(1, thickness),
+                color,
+                opacity
+              });
+            } else {
+              for (let i = 1; i < pts.length; i++) {
+                page.drawLine({
+                  start: { x: pts[i - 1].x * width, y: height - pts[i - 1].y * height },
+                  end: { x: pts[i].x * width, y: height - pts[i].y * height },
+                  thickness: Math.max(1, thickness),
+                  color,
+                  opacity
+                });
+              }
+            }
+          }
+
+          for (const note of (data.notes || [])) {
+            const nx = note.x * width;
+            const ny = height - note.y * height;
+            page.drawCircle({ x: nx, y: ny, size: 7, color: PDFLib.rgb(0.96, 0.72, 0.15) });
+            const safeText = note.text.replace(/[^\x20-\x7E]/g, '?');
+            if (safeText.trim()) {
+              page.drawText(`[Note: ${safeText.slice(0, 40)}]`, {
+                x: Math.min(width - 140, nx + 10),
+                y: ny - 4,
+                size: 8,
+                font,
+                color: PDFLib.rgb(0.2, 0.2, 0.2)
+              });
+            }
+          }
+        }
+
+        const outBytes = await pdfDoc.save();
+        const blob = new Blob([outBytes], { type: 'application/pdf' });
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement('a');
+        a.href = url;
+        a.download = state.fileName.replace(/\.pdf$/i, '') + '_annotated.pdf';
+        a.click();
+        URL.revokeObjectURL(url);
+        showToast('書き込み済みPDFを書き出しました');
+      } catch (err) {
+        console.error(err);
+        showToast('PDFの書き出しに失敗しました');
+      }
+    });
+
+    // Focal-Point Zoom & Swipe
+    function applyFocalScroll(contentX, contentY, ratio, clientX, clientY) {
+      const newPwRect = pageWrapper.getBoundingClientRect();
+      viewport.scrollLeft += (newPwRect.left + contentX * ratio) - clientX;
+      viewport.scrollTop += (newPwRect.top + contentY * ratio) - clientY;
+    }
+
+    zoomLabel.classList.add('cursor-pointer');
+    zoomLabel.title = 'クリックで100%にリセット';
+    zoomLabel.addEventListener('click', () => {
+      state.scale = 1.0;
+      pageWrapper.style.transform = '';
+      renderPage(state.currentPage);
+    });
+
+    let wheelZoomTimer = null, wheelBaseScale = null, wheelFocal = null;
+    viewport.addEventListener('wheel', (e) => {
+      if (state.view !== 'editor') return;
+      if (e.ctrlKey || e.metaKey) {
+        e.preventDefault();
+        if (wheelBaseScale === null) {
+          wheelBaseScale = state.scale;
+          const pwRect = pageWrapper.getBoundingClientRect();
+          wheelFocal = {
+            contentX: e.clientX - pwRect.left,
+            contentY: e.clientY - pwRect.top,
+            clientX: e.clientX,
+            clientY: e.clientY
+          };
+        }
+        const delta = Math.max(-40, Math.min(40, e.deltaY));
+        const factor = Math.exp(-delta * 0.008);
+        state.scale = Math.max(0.5, Math.min(8.0, state.scale * factor));
+        const liveRatio = state.scale / wheelBaseScale;
+
+        pageWrapper.style.transformOrigin = `${wheelFocal.contentX}px ${wheelFocal.contentY}px`;
+        pageWrapper.style.transform = `scale(${liveRatio})`;
+        zoomLabel.textContent = Math.round(state.scale * 100) + '%';
+
+        clearTimeout(wheelZoomTimer);
+        wheelZoomTimer = setTimeout(async () => {
+          const focal = wheelFocal;
+          const finalRatio = Number(state.scale.toFixed(2)) / wheelBaseScale;
+          state.scale = Number(state.scale.toFixed(2));
+          wheelBaseScale = null;
+          wheelFocal = null;
+          await renderPage(state.currentPage);
+          pageWrapper.style.transform = '';
+          pageWrapper.style.transformOrigin = '';
+          if (focal) applyFocalScroll(focal.contentX, focal.contentY, finalRatio, focal.clientX, focal.clientY);
+        }, 160);
+      }
+    }, { passive: false });
+
+    let touchStartX = 0, touchStartY = 0, touchStartTime = 0;
+    let pinchStartDist = 0, pinchStartScale = 1.0, pinchLiveFactor = 1.0, pinchFocal = null;
+    let twoFingerStartTime = 0, twoFingerMoved = false;
+
+    function getTouchDist(t1, t2) { return Math.hypot(t2.clientX - t1.clientX, t2.clientY - t1.clientY); }
+    function getTouchMid(t1, t2) { return { x: (t1.clientX + t2.clientX) / 2, y: (t1.clientY + t2.clientY) / 2 }; }
+
+    viewport.addEventListener('touchstart', (e) => {
+      if (state.view !== 'editor') return;
+      if (e.touches.length === 2) {
+        state.isPinching = true;
+        state.isDrawing = false;
+        state.currentStroke = null;
+        pinchStartDist = getTouchDist(e.touches[0], e.touches[1]);
+        pinchStartScale = state.scale;
+        pinchLiveFactor = 1.0;
+        const mid = getTouchMid(e.touches[0], e.touches[1]);
+        const pwRect = pageWrapper.getBoundingClientRect();
+        pinchFocal = {
+          contentX: mid.x - pwRect.left,
+          contentY: mid.y - pwRect.top,
+          clientX: mid.x,
+          clientY: mid.y
+        };
+        twoFingerStartTime = Date.now();
+        twoFingerMoved = false;
+        return;
+      }
+      if (e.touches.length !== 1) return;
+      const t = e.touches[0];
+      if (t.touchType === 'stylus') return;
+      if (!state.autoPenMode && state.tool !== 'view') return;
+      touchStartX = t.clientX;
+      touchStartY = t.clientY;
+      touchStartTime = Date.now();
+    }, { passive: true });
+
+    viewport.addEventListener('touchmove', (e) => {
+      if (state.view !== 'editor') return;
+      if (e.touches.length === 2 && state.isPinching && pinchStartDist > 0 && pinchFocal) {
+        e.preventDefault();
+        const dist = getTouchDist(e.touches[0], e.touches[1]);
+        if (Math.abs(dist - pinchStartDist) > 10) twoFingerMoved = true;
+        pinchLiveFactor = Math.max(0.5 / pinchStartScale, Math.min(8.0 / pinchStartScale, dist / pinchStartDist));
+        const mid = getTouchMid(e.touches[0], e.touches[1]);
+        const panDx = mid.x - pinchFocal.clientX;
+        const panDy = mid.y - pinchFocal.clientY;
+        pageWrapper.style.transformOrigin = `${pinchFocal.contentX}px ${pinchFocal.contentY}px`;
+        pageWrapper.style.transform = `translate(${panDx}px, ${panDy}px) scale(${pinchLiveFactor})`;
+        pinchFocal.lastMidX = mid.x;
+        pinchFocal.lastMidY = mid.y;
+        zoomLabel.textContent = Math.round(pinchStartScale * pinchLiveFactor * 100) + '%';
+      }
+    }, { passive: false });
+
+    viewport.addEventListener('touchend', async (e) => {
+      if (state.view !== 'editor') return;
+      if (state.isPinching && e.touches.length < 2) {
+        state.isPinching = false;
+        const focal = pinchFocal;
+        pinchFocal = null;
+        if (!twoFingerMoved && Date.now() - twoFingerStartTime < 260) {
+          pageWrapper.style.transform = '';
+          pageWrapper.style.transformOrigin = '';
+          performUndo();
+        } else if (Math.abs(pinchLiveFactor - 1.0) > 0.03) {
+          const newScale = Math.max(0.5, Math.min(8.0, Number((pinchStartScale * pinchLiveFactor).toFixed(2))));
+          const finalRatio = newScale / pinchStartScale;
+          state.scale = newScale;
+          await renderPage(state.currentPage);
+          pageWrapper.style.transform = '';
+          pageWrapper.style.transformOrigin = '';
+          if (focal) {
+            applyFocalScroll(focal.contentX, focal.contentY, finalRatio, focal.lastMidX ?? focal.clientX, focal.lastMidY ?? focal.clientY);
+          }
+        } else {
+          pageWrapper.style.transform = '';
+          pageWrapper.style.transformOrigin = '';
+        }
+        return;
+      }
+
+      if (e.changedTouches.length !== 1) return;
+      const t = e.changedTouches[0];
+      if (t.touchType === 'stylus') return;
+      if (!state.autoPenMode && state.tool !== 'view') return;
+      const dx = t.clientX - touchStartX;
+      const dy = t.clientY - touchStartY;
+      const dt = Date.now() - touchStartTime;
+      if (dt < 500 && Math.abs(dx) > 55 && Math.abs(dx) > Math.abs(dy) * 1.3) {
+        const step = pageStep();
+        if (dx < 0 && state.currentPage + step <= state.numPages) renderPage(state.currentPage + step);
+        else if (dx > 0 && state.currentPage > 1) renderPage(Math.max(1, state.currentPage - step));
+      }
+    }, { passive: true });
+
+    viewport.addEventListener('touchcancel', () => {
+      state.isPinching = false;
+      pageWrapper.style.transform = '';
+      pageWrapper.style.transformOrigin = '';
+    }, { passive: true });
+
+    // Keyboard Shortcuts
+    let spacePanPrevTool = null;
+    window.addEventListener('keydown', (e) => {
+      if (state.view !== 'editor') return;
+      if (document.activeElement && (document.activeElement.tagName === 'TEXTAREA' || document.activeElement.tagName === 'INPUT')) return;
+      if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'z') {
+        e.preventDefault();
+        performUndo();
+        return;
+      }
+      if (e.code === 'Space' && !e.repeat && state.tool !== 'view') {
+        e.preventDefault();
+        spacePanPrevTool = state.tool;
+        setTool('view');
+        return;
+      }
+      if ((e.metaKey || e.ctrlKey) && (e.key === '=' || e.key === '+')) {
+        e.preventDefault();
+        state.scale = Math.min(8.0, Number((state.scale + 0.25).toFixed(2)));
+        renderPage(state.currentPage);
+        return;
+      }
+      if ((e.metaKey || e.ctrlKey) && e.key === '-') {
+        e.preventDefault();
+        state.scale = Math.max(0.5, Number((state.scale - 0.25).toFixed(2)));
+        renderPage(state.currentPage);
+        return;
+      }
+      const step = pageStep();
+      if (e.key === 'ArrowRight' && state.currentPage + step <= state.numPages) renderPage(state.currentPage + step);
+      if (e.key === 'ArrowLeft' && state.currentPage > 1) renderPage(Math.max(1, state.currentPage - step));
+    });
+    window.addEventListener('keyup', (e) => {
+      if (e.code === 'Space' && spacePanPrevTool) {
+        setTool(spacePanPrevTool);
+        spacePanPrevTool = null;
+      }
+    });
+
+    // Fullscreen Toggle
+    function toggleFullscreen(forceVal) {
+      state.isFullscreen = typeof forceVal === 'boolean' ? forceVal : !state.isFullscreen;
+      document.getElementById('top-header').classList.toggle('hidden', state.isFullscreen);
+      document.getElementById('tool-bar').classList.toggle('hidden', state.isFullscreen);
+      const exitBtn = document.getElementById('btn-exit-fullscreen');
+      exitBtn.classList.toggle('hidden', !state.isFullscreen);
+      exitBtn.classList.toggle('flex', state.isFullscreen);
+
+      if (state.isFullscreen) {
+        setTool('view');
+        if (document.documentElement.requestFullscreen) document.documentElement.requestFullscreen().catch(() => {});
+        showToast('全画面モード（左右スワイプでページ移動・ダブルタップで消去）');
+      } else {
+        if (document.fullscreenElement && document.exitFullscreen) document.exitFullscreen().catch(() => {});
+      }
+      renderPage(state.currentPage);
+    }
+
+    document.getElementById('btn-fullscreen').addEventListener('click', () => toggleFullscreen());
+    document.getElementById('btn-exit-fullscreen').addEventListener('click', () => toggleFullscreen(false));
+
+    let resizeTimer = null;
+    window.addEventListener('resize', () => {
+      clearTimeout(resizeTimer);
+      resizeTimer = setTimeout(() => {
+        if (state.view === 'editor' && (state.pdfDoc || state.fingerprint === 'sample001')) {
+          renderPage(state.currentPage);
+        }
+      }, 120);
+    });
+
+    document.getElementById('btn-auto-pen').addEventListener('click', () => {
+      state.autoPenMode = !state.autoPenMode;
+      const btn = document.getElementById('btn-auto-pen');
+      btn.classList.toggle('bg-indigo-50', state.autoPenMode);
+      btn.classList.toggle('text-indigo-800', state.autoPenMode);
+      btn.classList.toggle('border-indigo-200', state.autoPenMode);
+      btn.classList.toggle('bg-[#f4f1ea]', !state.autoPenMode);
+      btn.classList.toggle('text-slate-600', !state.autoPenMode);
+      syncCanvasInteraction();
+      showToast(state.autoPenMode ? '指=スワイプ/閲覧、ペン=書き込み（自動判別ON）' : '指でも書き込み可能（自動判別OFF）');
+    });
+
+    // ==================== GOOGLE DRIVE AUTO-SYNC ====================
+    const DRIVE_CLIENT_ID_KEY = 'pdf_layer_drive_client_id_v1';
+    const DRIVE_FOLDER_NAME = 'PDF_Layer_Notes';
+    const driveState = {
+      clientId: '',
+      accessToken: null,
+      folderId: null,
+      tokenClient: null,
+      syncTimer: null,
+      isSyncing: false
+    };
+
+    try {
+      driveState.clientId = localStorage.getItem(DRIVE_CLIENT_ID_KEY) || '';
+    } catch (e) {}
+
+    const driveModal = document.getElementById('drive-modal');
+    const driveClientInput = document.getElementById('drive-client-id-input');
+    const driveStatusText = document.getElementById('drive-status-text');
+    const driveModalStatus = document.getElementById('drive-modal-status');
+
+    function updateDriveStatusUI(text, connected = false) {
+      driveStatusText.textContent = text;
+      driveModalStatus.textContent = text;
+      driveModalStatus.className = connected ? 'text-emerald-700 font-semibold' : 'text-slate-500';
+      document.getElementById('btn-drive-sync-now').classList.toggle('hidden', !connected);
+      document.getElementById('btn-drive-logout').classList.toggle('hidden', !connected);
+    }
+
+    document.getElementById('btn-drive-sync-modal').addEventListener('click', () => {
+      driveClientInput.value = driveState.clientId;
+      driveModal.classList.remove('hidden');
+    });
+    document.getElementById('btn-close-drive-modal').addEventListener('click', () => driveModal.classList.add('hidden'));
+
+    async function driveFetch(url, options = {}) {
+      const headers = Object.assign({}, options.headers || {}, {
+        Authorization: `Bearer ${driveState.accessToken}`
+      });
+      const res = await fetch(url, Object.assign({}, options, { headers }));
+      if (res.status === 401) {
+        driveState.accessToken = null;
+        updateDriveStatusUI('再ログイン必要', false);
+        throw new Error('Unauthorized');
+      }
+      if (!res.ok) throw new Error(`Drive API error: ${res.status}`);
+      return res;
+    }
+
+    async function ensureDriveFolder() {
+      if (driveState.folderId) return driveState.folderId;
+      const q = encodeURIComponent(`name='${DRIVE_FOLDER_NAME}' and mimeType='application/vnd.google-apps.folder' and trashed=false`);
+      const res = await driveFetch(`https://www.googleapis.com/drive/v3/files?q=${q}&fields=files(id,name)`);
+      const data = await res.json();
+      if (data.files && data.files.length > 0) {
+        driveState.folderId = data.files[0].id;
+        return driveState.folderId;
+      }
+      const createRes = await driveFetch('https://www.googleapis.com/drive/v3/files', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ name: DRIVE_FOLDER_NAME, mimeType: 'application/vnd.google-apps.folder' })
+      });
+      const created = await createRes.json();
+      driveState.folderId = created.id;
+      return driveState.folderId;
+    }
+
+    async function uploadMultipartToDrive(metadata, blob, existingFileId = null) {
+      const boundary = '-------pdf_layer_sync_' + Date.now();
+      const metaPart = `--${boundary}\r\nContent-Type: application/json; charset=UTF-8\r\n\r\n${JSON.stringify(metadata)}\r\n`;
+      const headerPart = `--${boundary}\r\nContent-Type: ${blob.type || 'application/octet-stream'}\r\n\r\n`;
+      const endPart = `\r\n--${boundary}--`;
+      const bodyBlob = new Blob([metaPart, headerPart, blob, endPart]);
+      const url = existingFileId
+        ? `https://www.googleapis.com/upload/drive/v3/files/${existingFileId}?uploadType=multipart`
+        : `https://www.googleapis.com/upload/drive/v3/files?uploadType=multipart`;
+      const res = await driveFetch(url, {
+        method: existingFileId ? 'PATCH' : 'POST',
+        headers: { 'Content-Type': `multipart/related; boundary=${boundary}` },
+        body: bodyBlob
+      });
+      return await res.json();
+    }
+
+    async function uploadPdfToDriveIfMissing(fp, fileName, bytes) {
+      if (!driveState.accessToken) return;
+      try {
+        const folderId = await ensureDriveFolder();
+        const q = encodeURIComponent(`'${folderId}' in parents and trashed=false and appProperties has { key='fp' and value='${fp}' } and mimeType='application/pdf'`);
+        const res = await driveFetch(`https://www.googleapis.com/drive/v3/files?q=${q}&fields=files(id)`);
+        const data = await res.json();
+        let fileId = data.files && data.files[0] ? data.files[0].id : null;
+        if (!fileId) {
+          const uploaded = await uploadMultipartToDrive(
+            { name: fileName, parents: [folderId], appProperties: { fp, kind: 'pdf' } },
+            new Blob([bytes], { type: 'application/pdf' })
+          );
+          fileId = uploaded.id;
+        }
+        const idx = getLibraryIndex();
+        if (idx[fp]) {
+          idx[fp].drivePdfId = fileId;
+          saveLibraryIndex(idx);
+        }
+      } catch (e) {
+        console.error('Drive PDF upload failed:', e);
+      }
+    }
+
+    async function downloadPdfFromDrive(fileId, fp, fileName) {
+      try {
+        const res = await driveFetch(`https://www.googleapis.com/drive/v3/files/${fileId}?alt=media`);
+        const buf = await res.arrayBuffer();
+        const bytes = new Uint8Array(buf);
+        await cachePdfInDb(fp, bytes);
+        await loadPdfBytes(bytes, fileName, true);
+        switchView('editor');
+        showToast('GoogleドライブからPDFを開きました');
+      } catch (e) {
+        showToast('Googleドライブからの読み込みに失敗しました');
+      }
+    }
+
+    async function uploadLayerToDrive(fp, fileName) {
+      if (!driveState.accessToken || !fp) return;
+      try {
+        updateDriveStatusUI('同期中...', true);
+        const folderId = await ensureDriveFolder();
+        const raw = localStorage.getItem(storageKey(fp));
+        if (!raw) return;
+        const layerName = `${fp}_layer.json`;
+        const q = encodeURIComponent(`'${folderId}' in parents and name='${layerName}' and trashed=false`);
+        const res = await driveFetch(`https://www.googleapis.com/drive/v3/files?q=${q}&fields=files(id)`);
+        const data = await res.json();
+        const existingId = data.files && data.files[0] ? data.files[0].id : null;
+        await uploadMultipartToDrive(
+          existingId ? { name: layerName } : { name: layerName, parents: [folderId], appProperties: { fp, kind: 'layer', fileName } },
+          new Blob([raw], { type: 'application/json' }),
+          existingId
+        );
+        updateDriveStatusUI('同期済み', true);
+      } catch (e) {
+        console.error('Drive layer upload failed:', e);
+        updateDriveStatusUI('同期待ち', true);
+      }
+    }
+
+    function scheduleDriveLayerSync() {
+      if (!driveState.accessToken || !state.fingerprint) return;
+      clearTimeout(driveState.syncTimer);
+      updateDriveStatusUI('保存待ち...', true);
+      const fp = state.fingerprint;
+      const fname = state.fileName;
+      driveState.syncTimer = setTimeout(() => uploadLayerToDrive(fp, fname), 1600);
+    }
+
+    async function syncLibraryFromDrive() {
+      if (!driveState.accessToken || driveState.isSyncing) return;
+      driveState.isSyncing = true;
+      updateDriveStatusUI('同期中...', true);
+      try {
+        const folderId = await ensureDriveFolder();
+        const q = encodeURIComponent(`'${folderId}' in parents and trashed=false`);
+        const res = await driveFetch(`https://www.googleapis.com/drive/v3/files?q=${q}&fields=files(id,name,mimeType,modifiedTime,appProperties)&pageSize=100`);
+        const data = await res.json();
+        const files = data.files || [];
+        const idx = getLibraryIndex();
+
+        // Map PDFs by fp
+        const pdfMap = {};
+        for (const f of files) {
+          if (f.mimeType === 'application/pdf' && f.appProperties && f.appProperties.fp) {
+            pdfMap[f.appProperties.fp] = f.id;
+            if (!idx[f.appProperties.fp]) {
+              idx[f.appProperties.fp] = {
+                fp: f.appProperties.fp,
+                fileName: f.name,
+                numPages: 1,
+                strokeCount: 0,
+                noteCount: 0,
+                drivePdfId: f.id,
+                updatedAt: f.modifiedTime
+              };
+            } else {
+              idx[f.appProperties.fp].drivePdfId = f.id;
+            }
+          }
+        }
+
+        // Pull newer layer JSONs
+        for (const f of files) {
+          if (f.name.endsWith('_layer.json')) {
+            const fp = (f.appProperties && f.appProperties.fp) || f.name.replace('_layer.json', '');
+            const localRaw = localStorage.getItem(storageKey(fp));
+            const localTime = localRaw ? new Date(JSON.parse(localRaw).updatedAt || 0).getTime() : 0;
+            const remoteTime = new Date(f.modifiedTime).getTime();
+            if (remoteTime > localTime) {
+              const dl = await driveFetch(`https://www.googleapis.com/drive/v3/files/${f.id}?alt=media`);
+              const layerJson = await dl.json();
+              if (layerJson && layerJson.pages) {
+                localStorage.setItem(storageKey(fp), JSON.stringify(layerJson));
+                const counts = countAnnotationTotals(layerJson.pages);
+                idx[fp] = Object.assign(idx[fp] || {}, {
+                  fp,
+                  fileName: layerJson.fileName || (idx[fp] && idx[fp].fileName) || 'document.pdf',
+                  numPages: (idx[fp] && idx[fp].numPages) || 1,
+                  strokeCount: counts.strokes,
+                  noteCount: counts.notes,
+                  drivePdfId: pdfMap[fp] || (idx[fp] && idx[fp].drivePdfId) || null,
+                  updatedAt: layerJson.updatedAt || f.modifiedTime
+                });
+                if (state.fingerprint === fp) {
+                  state.annotations = layerJson.pages;
+                  if (state.view === 'editor') renderOverlay();
+                }
+              }
+            }
+          }
+        }
+
+        saveLibraryIndex(idx);
+        if (state.view === 'home') renderLibrary();
+        updateDriveStatusUI('同期済み', true);
+        showToast('Googleドライブと同期しました');
+      } catch (e) {
+        console.error(e);
+        updateDriveStatusUI('同期エラー', !!driveState.accessToken);
+        showToast('ドライブ同期に失敗しました');
+      } finally {
+        driveState.isSyncing = false;
+      }
+    }
+
+    document.getElementById('btn-drive-login').addEventListener('click', () => {
+      const cid = (driveClientInput.value || '').trim();
+      if (!cid) {
+        showToast('Google OAuth クライアントIDを入力してください');
+        return;
+      }
+      driveState.clientId = cid;
+      try { localStorage.setItem(DRIVE_CLIENT_ID_KEY, cid); } catch (e) {}
+
+      if (!window.google || !google.accounts || !google.accounts.oauth2) {
+        showToast('Google認証スクリプトが読み込めません（公開URLまたはlocalhostで開いてください）');
+        return;
+      }
+      driveState.tokenClient = google.accounts.oauth2.initTokenClient({
+        client_id: cid,
+        scope: 'https://www.googleapis.com/auth/drive.file',
+        callback: async (tokenResp) => {
+          if (tokenResp.error || !tokenResp.access_token) {
+            showToast('Googleログインがキャンセルされました');
+            return;
+          }
+          driveState.accessToken = tokenResp.access_token;
+          updateDriveStatusUI('接続済み', true);
+          driveModal.classList.add('hidden');
+          await syncLibraryFromDrive();
+          if (state.fingerprint && state.pdfBytes) {
+            await uploadPdfToDriveIfMissing(state.fingerprint, state.fileName, state.pdfBytes);
+            await uploadLayerToDrive(state.fingerprint, state.fileName);
+          }
+        }
+      });
+      driveState.tokenClient.requestAccessToken({ prompt: 'consent' });
+    });
+
+    document.getElementById('btn-drive-sync-now').addEventListener('click', async () => {
+      if (state.fingerprint) await uploadLayerToDrive(state.fingerprint, state.fileName);
+      await syncLibraryFromDrive();
+      driveModal.classList.add('hidden');
+    });
+
+    document.getElementById('btn-drive-logout').addEventListener('click', () => {
+      if (driveState.accessToken && window.google && google.accounts && google.accounts.oauth2) {
+        google.accounts.oauth2.revoke(driveState.accessToken, () => {});
+      }
+      driveState.accessToken = null;
+      driveState.folderId = null;
+      updateDriveStatusUI('Google連携', false);
+      showToast('Googleドライブ連携を解除しました');
+    });
+
+    // Theme Color Management
+    const THEME_KEY = 'pdf_layer_theme_v1';
+    function hexToSoftRgba(hex, alpha = 0.12) {
+      const clean = hex.replace('#', '');
+      const r = parseInt(clean.slice(0, 2), 16);
+      const g = parseInt(clean.slice(2, 4), 16);
+      const b = parseInt(clean.slice(4, 6), 16);
+      return `rgba(${r}, ${g}, ${b}, ${alpha})`;
+    }
+
+    function getContrastText(hex) {
+      const clean = hex.replace('#', '');
+      const r = parseInt(clean.slice(0, 2), 16);
+      const g = parseInt(clean.slice(2, 4), 16);
+      const b = parseInt(clean.slice(4, 6), 16);
+      const lum = (0.299 * r + 0.587 * g + 0.114 * b) / 255;
+      return lum > 0.58 ? '#1e293b' : '#ffffff';
+    }
+
+    const THEME_EMOJIS = { teddy: '🧸', ribbon: '🎀', star: '⭐' };
+    function applyTheme({ id, emoji, accent, text, soft, bg, stage }) {
+      const root = document.documentElement;
+      document.body.classList.toggle('teddy-country', id === 'teddy');
+      document.body.classList.toggle('theme-ribbon', id === 'ribbon');
+      document.body.classList.toggle('theme-star', id === 'star');
+
+      const activeEmoji = emoji || THEME_EMOJIS[id] || '';
+      const teddyEl = document.getElementById('home-logo-teddy');
+      const iconEl = document.getElementById('home-logo-icon');
+      if (teddyEl && iconEl) {
+        if (activeEmoji) {
+          teddyEl.textContent = activeEmoji;
+          teddyEl.classList.remove('hidden');
+          iconEl.classList.add('hidden');
+        } else {
+          teddyEl.classList.add('hidden');
+          iconEl.classList.remove('hidden');
+        }
+      }
+
+      document.querySelectorAll('.theme-swatch').forEach(b => {
+        b.classList.toggle('ring-2', b.dataset.themeId === id);
+        b.classList.toggle('ring-offset-1', b.dataset.themeId === id);
+        b.classList.toggle('ring-slate-500', b.dataset.themeId === id);
+      });
+
+      const contrastText = text || getContrastText(accent);
+      root.style.setProperty('--theme-accent', accent);
+      root.style.setProperty('--theme-accent-text', contrastText);
+      root.style.setProperty('--theme-accent-soft', soft || hexToSoftRgba(accent, 0.16));
+      if (bg) root.style.setProperty('--theme-bg', bg);
+      if (stage) root.style.setProperty('--theme-stage', stage);
+      document.getElementById('custom-theme-color').value = accent;
+      try {
+        localStorage.setItem(THEME_KEY, JSON.stringify({ id, emoji: activeEmoji, accent, text: contrastText, soft, bg, stage }));
+      } catch (e) {}
+    }
+
+    document.querySelectorAll('.theme-swatch').forEach(btn => {
+      btn.addEventListener('click', () => {
+        document.querySelectorAll('.theme-swatch').forEach(b => b.classList.remove('ring-2', 'ring-offset-1', 'ring-slate-500'));
+        btn.classList.add('ring-2', 'ring-offset-1', 'ring-slate-500');
+        applyTheme({
+          id: btn.dataset.themeId,
+          emoji: btn.dataset.themeEmoji,
+          accent: btn.dataset.themeAccent,
+          text: btn.dataset.themeText,
+          soft: btn.dataset.themeSoft,
+          bg: btn.dataset.themeBg,
+          stage: btn.dataset.themeStage
+        });
+      });
+    });
+
+    document.getElementById('custom-theme-color').addEventListener('input', (e) => {
+      document.querySelectorAll('.theme-swatch').forEach(b => b.classList.remove('ring-2', 'ring-offset-1', 'ring-slate-700'));
+      applyTheme({ accent: e.target.value });
+    });
+
+    function loadSavedTheme() {
+      try {
+        const saved = JSON.parse(localStorage.getItem(THEME_KEY) || 'null');
+        if (saved && saved.accent) {
+          applyTheme(saved);
+          return;
+        }
+      } catch (e) {}
+      applyTheme({
+        id: 'teddy',
+        accent: '#d4a373',
+        text: '#3e2723',
+        soft: '#f5ebe0',
+        bg: '#fbf6ee',
+        stage: '#efe6d8'
+      });
+    }
+
+    // Initialize App: seed sample in Library if empty, start on Home View
+    window.addEventListener('DOMContentLoaded', async () => {
+      if (window.lucide) lucide.createIcons();
+      loadSavedTheme();
+      setTool('pen');
+      const idx = getLibraryIndex();
+      if (idx['sample001']) {
+        delete idx['sample001'];
+        saveLibraryIndex(idx);
+      }
+      switchView('home');
+    });
+  </script>
+</body>
+</html>
